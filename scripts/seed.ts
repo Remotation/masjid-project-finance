@@ -1,11 +1,13 @@
 import bcrypt from "bcryptjs";
 import { eq, sql } from "drizzle-orm";
 import { SEEDED_HEADS } from "../lib/constants";
-import { databaseUrl } from "../lib/database-url";
+import { databaseUrl, loadEnvFile } from "../lib/database-url";
 import { db } from "../lib/db";
 import { donorTypes, heads, users } from "../lib/db/schema";
 import { PAISA_PER_RUPEE } from "../lib/money";
 import { normalizeUsername, usernameError } from "../lib/usernames";
+
+loadEnvFile();
 
 const name = process.env.ADMIN_NAME?.trim() || "Qutbi Committee";
 

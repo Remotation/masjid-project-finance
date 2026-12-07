@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import pg from "pg";
-import { databaseUrl } from "../lib/database-url";
+import { databaseUrl, loadEnvFile } from "../lib/database-url";
+
+loadEnvFile();
 
 const url = databaseUrl();
 if (!url) {

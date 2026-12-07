@@ -24,4 +24,13 @@ function getPool() {
   return globalForPg.masjidPool;
 }
 
-export const db = drizzle(getPool(), { schema });
+// The URL is read on the first query, after scripts have loaded .env.
+const lazyPool = new Proxy({} as pg.Pool, {
+  get(_target, property, receiver) {
+    const pool = getPool();
+    const value = Reflect.get(pool, property, receiver);
+    return typeof value === "function" ? value.bind(pool) : value;
+  },
+});
+
+export const db = drizzle(lazyPool, { schema });

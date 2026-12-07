@@ -121,7 +121,7 @@ Storage order: Vercel Blob, then S3, then local disk. On Vercel, local disk is r
    npm run db:setup && next build
    ```
 
-   `db:setup` is idempotent. Later builds will not reset budgets or the admin password.
+   `db:setup` is idempotent. Later builds will not reset budgets or the admin password. On Vercel there is no `.env` file; the script uses the variables the platform already injected (`MPF_DATABASE_URL` or `MPF_POSTGRES_URL` from Neon).
 6. Deploy. The production URL's `/login` page is the committee sign-in.
 
 Vercel functions need the Node.js runtime (the default for these routes). Invoice uploads through server actions are limited to about 4.5 MB on the Vercel request body even though the app allows 8 MB locally. Larger invoices should be compressed, or uploaded through Blob's client upload if you extend storage later.

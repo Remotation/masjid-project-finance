@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
-import { databaseUrl } from "../lib/database-url";
+import { databaseUrl, loadEnvFile } from "../lib/database-url";
 
 const KEYS = [
   "DATABASE_URL",
@@ -76,5 +79,17 @@ describe("databaseUrl", () => {
       MPF_POSTGRES_URL_UNPOOLED: "postgres://mpf-unpooled",
     });
     assert.equal(databaseUrl(), undefined);
+  });
+
+  it("loads a local env file without overriding variables already set", () => {
+    assert.doesNotThrow(() => loadEnvFile(join(tmpdir(), "missing-masjid.env")));
+    const dir = mkdtempSync(join(tmpdir(), "masjid-env-"));
+    const file = join(dir, ".env");
+    writeFileSync(file, 'MPF_DATABASE_URL="postgres://from-file"\nPOSTGRES_URL="postgres://other"\n');
+    setEnv({ POSTGRES_URL: "postgres://already" });
+    loadEnvFile(file);
+    assert.equal(process.env.MPF_DATABASE_URL, "postgres://from-file");
+    assert.equal(process.env.POSTGRES_URL, "postgres://already");
+    assert.equal(databaseUrl(), "postgres://from-file");
   });
 });

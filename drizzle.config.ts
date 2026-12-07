@@ -1,5 +1,7 @@
 import { defineConfig } from "drizzle-kit";
-import { databaseUrl } from "./lib/database-url";
+import { databaseUrl, loadEnvFile } from "./lib/database-url";
+
+loadEnvFile();
 
 export default defineConfig({
   schema: "./lib/db/schema.ts",
