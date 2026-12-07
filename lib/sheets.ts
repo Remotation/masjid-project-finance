@@ -51,3 +51,38 @@ export async function workbookBuffer(headers: string[], rows: (string | number |
 export function csvBuffer(headers: string[], rows: (string | number | null)[][]): string {
   return toCsv(headers, rows);
 }
+
+function csvCell(value: string | number | null | undefined): string {
+  const text = value == null ? "" : String(value);
+  if (/[",\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+  return text;
+}
+
+/** Title lines, a blank line, then a table. Used by the expense reports. */
+export function csvDocument(titles: string[], headers: string[], rows: (string | number | null)[][]): string {
+  const lines = [...titles.map((title) => csvCell(title)), "", headers.map(csvCell).join(","), ...rows.map((row) => row.map(csvCell).join(","))];
+  return `\uFEFF${lines.join("\n")}\n`;
+}
+
+export async function workbookSheets(
+  sheets: { name: string; titles: string[]; headers: string[]; rows: (string | number | null)[][] }[]
+): Promise<Buffer> {
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = "Masjid Project Finance";
+  for (const spec of sheets) {
+    const sheet = workbook.addWorksheet(spec.name.slice(0, 31));
+    for (const title of spec.titles) {
+      const row = sheet.addRow([title]);
+      row.font = { bold: true };
+    }
+    if (spec.titles.length > 0) sheet.addRow([]);
+    const header = sheet.addRow(spec.headers);
+    header.font = { bold: true };
+    for (const row of spec.rows) sheet.addRow(row);
+    sheet.columns.forEach((column) => {
+      column.width = 22;
+    });
+  }
+  const out = await workbook.xlsx.writeBuffer();
+  return Buffer.from(out);
+}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { canEnterExpenses, canExport, canImport, canManageBooks } from "../lib/access";
+import { canEnterExpenses, canExport, canImport, canManageBooks, canViewReports } from "../lib/access";
 import { parseCsv, recordsFromGrid } from "../lib/csv";
 import { validateRecords, type ImportContext } from "../lib/import-validate";
 import { validatePasswordChange } from "../lib/passwords";
@@ -27,6 +27,7 @@ describe("roles", () => {
     assert.equal(canImport("user", "users"), false);
     assert.equal(canExport("user", "expenses"), true);
     assert.equal(canExport("user", "users"), false);
+    assert.equal(canViewReports("user"), true);
   });
 
   it("gives admins the books and keeps donor logins out of data entry", () => {
@@ -34,6 +35,8 @@ describe("roles", () => {
     assert.equal(canImport("admin", "users"), true);
     assert.equal(canEnterExpenses("donor"), false);
     assert.equal(canManageBooks("donor"), false);
+    assert.equal(canViewReports("admin"), true);
+    assert.equal(canViewReports("donor"), false);
   });
 });
 
