@@ -5,9 +5,11 @@ import { AddUserDialog, EditUserDialog } from "@/components/record-dialogs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ListPager } from "@/components/list-pager";
 import { isAppRole, roleLabel } from "@/lib/access";
 import { requireAdmin } from "@/lib/auth";
-import { listUsers } from "@/lib/queries";
+import { LIST_PAGE_SIZE, parsePage, searchTerm } from "@/lib/paging";
+import { listUserPage } from "@/lib/queries";
 
 export const metadata = { title: "Users" };
 
@@ -23,10 +25,15 @@ export default async function UsersPage({
   const query = new URLSearchParams();
   if (role && isAppRole(role)) query.set("role", role);
   if (active === "active" || active === "inactive") query.set("active", active);
-  const accounts = await listUsers({
+  const q = searchTerm(params.q);
+  if (q) query.set("q", q);
+  const result = await listUserPage({
+    page: parsePage(params.page),
     role: role && isAppRole(role) ? role : undefined,
     active: active === "active" || active === "inactive" ? active : undefined,
+    q,
   });
+  const accounts = result.rows;
 
   return (
     <div>
@@ -54,6 +61,10 @@ export default async function UsersPage({
             <option value="active">Active</option>
             <option value="inactive">Inactive</option>
           </select>
+        </label>
+        <label className="grid gap-1 text-sm">
+          <span className="font-medium">Search</span>
+          <input name="q" defaultValue={q} placeholder="Name or username" className="field min-w-52" />
         </label>
         <Button type="submit" variant="secondary">
           Filter
@@ -94,6 +105,7 @@ export default async function UsersPage({
           </TableBody>
         </Table>
       </div>
+      <ListPager page={result.page} total={result.total} pageSize={LIST_PAGE_SIZE} query={query.toString()} pathname="/users" />
     </div>
   );
 }

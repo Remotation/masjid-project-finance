@@ -1,10 +1,12 @@
-import { and, asc, desc, eq, gte, lte, sql } from "drizzle-orm";
+import { unstable_cache } from "next/cache";
+import { and, asc, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 import type { AppRole } from "@/lib/access";
 import { isAppRole } from "@/lib/access";
 import { db } from "@/lib/db";
 import { donorTypes, donors, expenses, heads, users } from "@/lib/db/schema";
 import { asMoney, budgetPosition, pledgePosition } from "@/lib/finance";
 import type { ExpenseFilters } from "@/lib/filters";
+import { clampPage, likePattern, LIST_PAGE_SIZE, pageOffset } from "@/lib/paging";
 
 export type HeadRow = {
   id: string;
@@ -73,15 +75,41 @@ export type DashboardData = {
   expenseCount: number;
 };
 
-export async function listHeadChoices() {
+export const listHeadChoices = unstable_cache(
+  async () =>
+    db
+      .select({ id: heads.id, name: heads.name })
+      .from(heads)
+      .orderBy(asc(heads.sortOrder), asc(heads.name)),
+  ["head-choices"],
+  { tags: ["heads"], revalidate: 300 }
+);
+
+export async function searchChoices(kind: "heads" | "donors", term: string, limit = 20) {
+  const pattern = term ? likePattern(term) : "";
+  if (kind === "heads") {
+    return db
+      .select({ id: heads.id, name: heads.name })
+      .from(heads)
+      .where(term ? sql`${heads.name} ilike ${pattern} escape '\\'` : undefined)
+      .orderBy(asc(heads.sortOrder), asc(heads.name))
+      .limit(limit);
+  }
   return db
-    .select({ id: heads.id, name: heads.name })
-    .from(heads)
-    .orderBy(asc(heads.sortOrder), asc(heads.name));
+    .select({ id: donors.id, name: donors.name })
+    .from(donors)
+    .where(term ? sql`${donors.name} ilike ${pattern} escape '\\'` : undefined)
+    .orderBy(asc(donors.name))
+    .limit(limit);
 }
 
-export async function listDonorChoices() {
-  return db.select({ id: donors.id, name: donors.name }).from(donors).orderBy(asc(donors.name));
+export async function lookupChoice(kind: "heads" | "donors", id: string) {
+  if (kind === "heads") {
+    const [row] = await db.select({ name: heads.name }).from(heads).where(eq(heads.id, id)).limit(1);
+    return row?.name;
+  }
+  const [row] = await db.select({ name: donors.name }).from(donors).where(eq(donors.id, id)).limit(1);
+  return row?.name;
 }
 
 export async function listHeads(): Promise<HeadRow[]> {
@@ -114,12 +142,15 @@ export async function listHeads(): Promise<HeadRow[]> {
   });
 }
 
-export async function listDonorTypes(): Promise<DonorTypeRow[]> {
-  return db
-    .select({ id: donorTypes.id, name: donorTypes.name })
-    .from(donorTypes)
-    .orderBy(asc(donorTypes.sortOrder), asc(donorTypes.name));
-}
+export const listDonorTypes = unstable_cache(
+  async (): Promise<DonorTypeRow[]> =>
+    db
+      .select({ id: donorTypes.id, name: donorTypes.name })
+      .from(donorTypes)
+      .orderBy(asc(donorTypes.sortOrder), asc(donorTypes.name)),
+  ["donor-types"],
+  { tags: ["donor-types"], revalidate: 300 }
+);
 
 export async function listDonors(typeId?: string): Promise<DonorRow[]> {
   const rows = await db
@@ -219,7 +250,7 @@ export async function getDashboard(): Promise<DashboardData> {
   };
 }
 
-function expenseWhere(filters: ExpenseFilters) {
+function expenseWhere(filters: ExpenseFilters, q = "") {
   const conditions = [];
   if (filters.headId) conditions.push(eq(expenses.headId, filters.headId));
   if (filters.donorId) conditions.push(eq(expenses.donorId, filters.donorId));
@@ -227,7 +258,54 @@ function expenseWhere(filters: ExpenseFilters) {
   if (filters.cleared === "uncleared") conditions.push(eq(expenses.cleared, false));
   if (filters.from) conditions.push(gte(expenses.expenseDate, filters.from));
   if (filters.to) conditions.push(lte(expenses.expenseDate, filters.to));
+  if (q) {
+    const pattern = likePattern(q);
+    conditions.push(
+      sql`(${expenses.description} ilike ${pattern} escape '\\' or coalesce(${expenses.vendor}, '') ilike ${pattern} escape '\\')`
+    );
+  }
   return conditions.length > 0 ? and(...conditions) : undefined;
+}
+
+export type ExpenseSort = "date" | "amount";
+
+function expenseOrder(sort: ExpenseSort, dir: "asc" | "desc") {
+  const amount = dir === "asc" ? asc(expenses.amountPaisa) : desc(expenses.amountPaisa);
+  const date = dir === "asc" ? asc(expenses.expenseDate) : desc(expenses.expenseDate);
+  const id = dir === "asc" ? asc(expenses.id) : desc(expenses.id);
+  return sort === "amount" ? [amount, date, id] : [date, id];
+}
+
+const expenseFrom = () =>
+  db
+    .select(expenseSelection)
+    .from(expenses)
+    .innerJoin(heads, eq(expenses.headId, heads.id))
+    .innerJoin(donors, eq(expenses.donorId, donors.id))
+    .innerJoin(donorTypes, eq(donors.donorTypeId, donorTypes.id));
+
+export async function listExpensePage(
+  filters: ExpenseFilters,
+  input: { page: number; q?: string; sort?: ExpenseSort; dir?: "asc" | "desc" } = { page: 1 }
+): Promise<{ rows: ExpenseListRow[]; total: number; page: number }> {
+  const where = expenseWhere(filters, input.q ?? "");
+  const [countRow] = await db.select({ count: sql<string>`count(*)::text` }).from(expenses).where(where);
+  const total = Number(countRow?.count ?? 0);
+  const page = clampPage(input.page, total);
+  const rows = await expenseFrom()
+    .where(where)
+    .orderBy(...expenseOrder(input.sort ?? "date", input.dir ?? "desc"))
+    .limit(LIST_PAGE_SIZE)
+    .offset(pageOffset(page));
+  return { rows, total, page };
+}
+
+export async function expenseBatch(filters: ExpenseFilters, offset: number, limit: number, q = ""): Promise<ExpenseListRow[]> {
+  return expenseFrom()
+    .where(expenseWhere(filters, q))
+    .orderBy(desc(expenses.expenseDate), desc(expenses.id))
+    .limit(limit)
+    .offset(offset);
 }
 
 const expenseSelection = {
@@ -245,15 +323,180 @@ const expenseSelection = {
   cleared: expenses.cleared,
 };
 
-export async function listExpenses(filters: ExpenseFilters): Promise<ExpenseListRow[]> {
-  return db
-    .select(expenseSelection)
-    .from(expenses)
-    .innerJoin(heads, eq(expenses.headId, heads.id))
-    .innerJoin(donors, eq(expenses.donorId, donors.id))
+export async function listHeadPage(input: { page: number; q?: string; sort?: "name" | "budget"; dir?: "asc" | "desc" }) {
+  const q = input.q ?? "";
+  const where = q ? sql`${heads.name} ilike ${likePattern(q)} escape '\\'` : undefined;
+  const [countRow] = await db.select({ count: sql<string>`count(*)::text` }).from(heads).where(where);
+  const total = Number(countRow?.count ?? 0);
+  const page = clampPage(input.page, total);
+  const order =
+    input.sort === "budget"
+      ? input.dir === "asc"
+        ? asc(heads.budgetPaisa)
+        : desc(heads.budgetPaisa)
+      : input.dir === "desc"
+        ? desc(heads.name)
+        : asc(heads.name);
+  const idRows = await db
+    .select({ id: heads.id })
+    .from(heads)
+    .where(where)
+    .orderBy(order, asc(heads.id))
+    .limit(LIST_PAGE_SIZE)
+    .offset(pageOffset(page));
+  if (idRows.length === 0) return { rows: [] as HeadRow[], total, page };
+  const ids = idRows.map((row) => row.id);
+  const detail = await db
+    .select({
+      id: heads.id,
+      name: heads.name,
+      notes: heads.notes,
+      budgetPaisa: heads.budgetPaisa,
+      sortOrder: heads.sortOrder,
+      spent: sql<string>`coalesce(sum(${expenses.amountPaisa}), 0)::text`,
+    })
+    .from(heads)
+    .leftJoin(expenses, eq(expenses.headId, heads.id))
+    .where(inArray(heads.id, ids))
+    .groupBy(heads.id);
+  const byId = new Map(detail.map((row) => [row.id, row]));
+  const rows: HeadRow[] = [];
+  for (const id of ids) {
+    const row = byId.get(id);
+    if (!row) continue;
+    const spentPaisa = asMoney(row.spent);
+    const position = budgetPosition(row.budgetPaisa, spentPaisa);
+    rows.push({
+      id: row.id,
+      name: row.name,
+      notes: row.notes,
+      budgetPaisa: row.budgetPaisa,
+      sortOrder: row.sortOrder,
+      spentPaisa,
+      remainingPaisa: position.remainingPaisa,
+      over: position.over,
+    });
+  }
+  return { rows, total, page };
+}
+
+export async function listDonorPage(input: {
+  page: number;
+  typeId?: string;
+  q?: string;
+  sort?: "name" | "pledged";
+  dir?: "asc" | "desc";
+}) {
+  const q = input.q ?? "";
+  const where = and(
+    input.typeId ? eq(donors.donorTypeId, input.typeId) : undefined,
+    q ? sql`${donors.name} ilike ${likePattern(q)} escape '\\'` : undefined
+  );
+  const [countRow] = await db.select({ count: sql<string>`count(*)::text` }).from(donors).where(where);
+  const total = Number(countRow?.count ?? 0);
+  const page = clampPage(input.page, total);
+  const order =
+    input.sort === "pledged"
+      ? input.dir === "asc"
+        ? asc(donors.pledgedPaisa)
+        : desc(donors.pledgedPaisa)
+      : input.dir === "desc"
+        ? desc(donors.name)
+        : asc(donors.name);
+  const idRows = await db
+    .select({ id: donors.id })
+    .from(donors)
+    .where(where)
+    .orderBy(order, asc(donors.id))
+    .limit(LIST_PAGE_SIZE)
+    .offset(pageOffset(page));
+  if (idRows.length === 0) return { rows: [] as DonorRow[], total, page };
+  const ids = idRows.map((row) => row.id);
+  const detail = await db
+    .select({
+      id: donors.id,
+      name: donors.name,
+      donorTypeId: donors.donorTypeId,
+      donorTypeName: donorTypes.name,
+      phone: donors.phone,
+      email: donors.email,
+      notes: donors.notes,
+      pledgedPaisa: donors.pledgedPaisa,
+      spent: sql<string>`coalesce(sum(${expenses.amountPaisa}), 0)::text`,
+    })
+    .from(donors)
     .innerJoin(donorTypes, eq(donors.donorTypeId, donorTypes.id))
-    .where(expenseWhere(filters))
-    .orderBy(desc(expenses.expenseDate), desc(expenses.createdAt));
+    .leftJoin(expenses, eq(expenses.donorId, donors.id))
+    .where(inArray(donors.id, ids))
+    .groupBy(donors.id, donorTypes.name);
+  const byId = new Map(detail.map((row) => [row.id, row]));
+  const rows: DonorRow[] = [];
+  for (const id of ids) {
+    const row = byId.get(id);
+    if (!row) continue;
+    const spentPaisa = asMoney(row.spent);
+    const position = pledgePosition(row.pledgedPaisa, spentPaisa);
+    rows.push({
+      id: row.id,
+      name: row.name,
+      donorTypeId: row.donorTypeId,
+      donorTypeName: row.donorTypeName,
+      phone: row.phone,
+      email: row.email,
+      notes: row.notes,
+      pledgedPaisa: row.pledgedPaisa,
+      spentPaisa,
+      remainingPaisa: position.remainingPaisa,
+      over: position.over,
+    });
+  }
+  return { rows, total, page };
+}
+
+export async function listUserPage(input: {
+  page: number;
+  role?: string;
+  active?: "active" | "inactive";
+  q?: string;
+  dir?: "asc" | "desc";
+}) {
+  const conditions = [];
+  if (input.role && isAppRole(input.role)) conditions.push(eq(users.role, input.role));
+  if (input.active === "active") conditions.push(eq(users.active, true));
+  if (input.active === "inactive") conditions.push(eq(users.active, false));
+  if (input.q) {
+    const pattern = likePattern(input.q);
+    conditions.push(or(sql`${users.name} ilike ${pattern} escape '\\'`, sql`${users.username} ilike ${pattern} escape '\\'`));
+  }
+  const where = conditions.length > 0 ? and(...conditions) : undefined;
+  const [countRow] = await db.select({ count: sql<string>`count(*)::text` }).from(users).where(where);
+  const total = Number(countRow?.count ?? 0);
+  const page = clampPage(input.page, total);
+  const rows = await db
+    .select({
+      id: users.id,
+      name: users.name,
+      username: users.username,
+      email: users.email,
+      role: users.role,
+      active: users.active,
+      donorId: users.donorId,
+    })
+    .from(users)
+    .where(where)
+    .orderBy(input.dir === "desc" ? desc(users.username) : asc(users.username))
+    .limit(LIST_PAGE_SIZE)
+    .offset(pageOffset(page));
+  return {
+    rows: rows.flatMap((row) => (isAppRole(row.role) ? [{ ...row, role: row.role }] : [])),
+    total,
+    page,
+  };
+}
+
+export async function donorBatch(typeId: string | undefined, offset: number, limit: number) {
+  const page = await listDonorPage({ page: Math.floor(offset / limit) + 1, typeId });
+  return page.rows;
 }
 
 export async function getExpense(id: string) {

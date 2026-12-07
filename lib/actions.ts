@@ -3,6 +3,7 @@
 import { and, eq, ne, sql } from "drizzle-orm";
 import { AuthError } from "next-auth";
 import { revalidatePath } from "next/cache";
+import { refreshDonors, refreshHeads } from "@/lib/cache-tags";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireFreshAdmin, requireFreshUser, signIn } from "@/lib/auth";
@@ -95,6 +96,7 @@ export async function createHead(formData: FormData) {
   }
   revalidatePath("/");
   revalidatePath("/heads");
+  refreshHeads();
   redirectTo("/heads", "head");
 }
 
@@ -117,6 +119,7 @@ export async function updateHead(formData: FormData) {
   if (updated.length === 0) redirect("/heads?error=" + encodeURIComponent("That head was not found."));
   revalidatePath("/");
   revalidatePath("/heads");
+  refreshHeads();
   redirectTo("/heads", "head");
 }
 
@@ -137,6 +140,7 @@ export async function deleteHead(formData: FormData) {
   await db.delete(heads).where(eq(heads.id, id));
   revalidatePath("/");
   revalidatePath("/heads");
+  refreshHeads();
   redirectTo("/heads", "deleted");
 }
 
@@ -203,6 +207,7 @@ export async function createDonor(formData: FormData) {
   }
   revalidatePath("/donors");
   revalidatePath("/");
+  refreshDonors();
   redirectTo("/donors", "donor");
 }
 
@@ -242,6 +247,7 @@ export async function updateDonor(formData: FormData) {
   if (updated.length === 0) redirect("/donors?error=" + encodeURIComponent("That donor was not found."));
   revalidatePath("/donors");
   revalidatePath("/");
+  refreshDonors();
   redirectTo("/donors", "donor");
 }
 
@@ -262,6 +268,7 @@ export async function deleteDonor(formData: FormData) {
   await db.delete(donors).where(eq(donors.id, id));
   revalidatePath("/donors");
   revalidatePath("/");
+  refreshDonors();
   redirectTo("/donors", "deleted");
 }
 

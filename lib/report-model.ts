@@ -59,6 +59,7 @@ export type ReportGroup = {
   clearedPaisa: number;
   unclearedPaisa: number;
   remainingPaisa: number;
+  lineCount: number;
   lines: ReportLine[];
 };
 
@@ -206,12 +207,14 @@ export function groupTotals(assignedPaisa: number, spentPaisa: number, clearedPa
   };
 }
 
-export function addReportTotals(groups: Pick<ReportGroup, "assignedPaisa" | "spentPaisa" | "clearedPaisa" | "unclearedPaisa" | "lines">[]): ReportTotals {
+export function addReportTotals(
+  groups: Pick<ReportGroup, "assignedPaisa" | "spentPaisa" | "clearedPaisa" | "unclearedPaisa" | "lineCount" | "lines">[]
+): ReportTotals {
   const spentPaisa = groups.reduce((sum, group) => sum + group.spentPaisa, 0);
   const clearedPaisa = groups.reduce((sum, group) => sum + group.clearedPaisa, 0);
   const unclearedPaisa = groups.reduce((sum, group) => sum + group.unclearedPaisa, 0);
   const assignedPaisa = groups.reduce((sum, group) => sum + group.assignedPaisa, 0);
-  const lineCount = groups.reduce((sum, group) => sum + group.lines.length, 0);
+  const lineCount = groups.reduce((sum, group) => sum + (group.lineCount || group.lines.length), 0);
   return groupTotals(assignedPaisa, spentPaisa, clearedPaisa, unclearedPaisa, lineCount);
 }
 

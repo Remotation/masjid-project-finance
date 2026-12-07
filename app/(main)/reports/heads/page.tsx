@@ -2,8 +2,9 @@ import { ReportScreen } from "@/components/report-screen";
 import { todayInKarachi } from "@/lib/dates";
 import { describePeriod, formatGeneratedAt, parseReportFilters } from "@/lib/report-model";
 import { filterLabel } from "@/lib/report-export";
+import { parsePage } from "@/lib/paging";
 import { headWiseReport } from "@/lib/reports";
-import { listDonorChoices, listHeadChoices } from "@/lib/queries";
+import { listHeadChoices, lookupChoice } from "@/lib/queries";
 
 export const metadata = { title: "Expense report, head-wise" };
 
@@ -16,10 +17,14 @@ export default async function HeadReportPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const today = todayInKarachi();
-  const filters = parseReportFilters(await searchParams, today);
-  const [report, heads, donors] = await Promise.all([headWiseReport(filters), listHeadChoices(), listDonorChoices()]);
+  const params = await searchParams;
+  const filters = parseReportFilters(params, today);
+  const [report, heads, donorName] = await Promise.all([
+    headWiseReport(filters, { groupPage: parsePage(params.gpage), linePage: parsePage(params.lpage) }),
+    listHeadChoices(),
+    filters.donorId ? lookupChoice("donors", filters.donorId) : Promise.resolve(undefined),
+  ]);
   const headName = heads.find((head) => head.id === filters.headId)?.name;
-  const donorName = donors.find((donor) => donor.id === filters.donorId)?.name;
 
   return (
     <ReportScreen
@@ -31,11 +36,10 @@ export default async function HeadReportPage({
       periodLabel={describePeriod(filters.from, filters.to)}
       filterLabel={filterLabel(filters, { head: headName, donor: donorName })}
       generatedAt={formatGeneratedAt()}
-      groups={report.groups}
-      grand={report.grand}
+      report={report}
       assignedLabel="Budget"
       heads={heads}
-      donors={donors}
+      donorName={donorName}
       types={[]}
     />
   );

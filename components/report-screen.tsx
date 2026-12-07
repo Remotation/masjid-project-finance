@@ -1,6 +1,8 @@
 import Image from "next/image";
 import Link from "next/link";
+import { ListPager } from "@/components/list-pager";
 import { PrintButton } from "@/components/print-button";
+import { RecordPicker } from "@/components/record-picker";
 import { Money } from "@/components/money";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -13,10 +15,11 @@ import {
   REPORT_PRESETS,
   reportSearchParams,
   type ReportFilters,
-  type ReportGroup,
   type ReportPreset,
   type ReportTotals,
 } from "@/lib/report-model";
+import { REPORT_LINE_PAGE } from "@/lib/reports";
+import type { ExpenseReport } from "@/lib/reports";
 import { cn } from "@/lib/utils";
 
 type Choice = { id: string; name: string };
@@ -30,11 +33,10 @@ export function ReportScreen({
   periodLabel,
   filterLabel,
   generatedAt,
-  groups,
-  grand,
+  report,
   assignedLabel,
   heads,
-  donors,
+  donorName,
   types,
 }: {
   kind: "heads" | "donors";
@@ -45,13 +47,13 @@ export function ReportScreen({
   periodLabel: string;
   filterLabel: string;
   generatedAt: string;
-  groups: ReportGroup[];
-  grand: ReportTotals;
+  report: ExpenseReport;
   assignedLabel: "Budget" | "Pledged";
   heads: Choice[];
-  donors: Choice[];
+  donorName?: string;
   types: Choice[];
 }) {
+  const { groups, grand } = report;
   const base = kind === "heads" ? "/reports/heads" : "/reports/donors";
   const query = reportSearchParams(filters).toString();
   const exportBase = `/api/export/report/${kind}?${query}`;
@@ -113,17 +115,7 @@ export function ReportScreen({
               ))}
             </select>
           </label>
-          <label className="grid gap-1 text-sm">
-            <span className="font-medium">Donor</span>
-            <select name="donor" defaultValue={filters.donorId ?? ""} className="field">
-              <option value="">All donors</option>
-              {donors.map((donor) => (
-                <option key={donor.id} value={donor.id}>
-                  {donor.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <RecordPicker name="donor" kind="donors" label="Donor" initialId={filters.donorId ?? ""} initialName={donorName ?? ""} />
           <label className="grid gap-1 text-sm">
             <span className="font-medium">Status</span>
             <select name="status" defaultValue={filters.status} className="field">
@@ -167,6 +159,15 @@ export function ReportScreen({
         </div>
       </div>
 
+      <ListPager
+        page={report.groupPage}
+        total={report.groupTotal}
+        pageSize={40}
+        pageKey="gpage"
+        query={groupParams(filters, report).toString()}
+        pathname={base}
+      />
+
       {groups.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
           Nothing matches these filters.
@@ -182,13 +183,17 @@ export function ReportScreen({
                     {group.category ? <Badge variant="secondary">{group.category}</Badge> : null}
                     {group.remainingPaisa < 0 ? <Badge variant="destructive">Over budget</Badge> : null}
                     <span className="text-sm text-muted-foreground">
-                      {group.lines.length} {group.lines.length === 1 ? "line" : "lines"} · {percentUsed(group.assignedPaisa, group.spentPaisa)} of {assignedLabel.toLowerCase()}
+                      {group.lineCount.toLocaleString("en-PK")} {group.lineCount === 1 ? "line" : "lines"} · {percentUsed(group.assignedPaisa, group.spentPaisa)} of {assignedLabel.toLowerCase()}
                     </span>
                   </div>
                 </div>
                 <TotalsGrid assignedLabel={assignedLabel} totals={group} />
               </div>
-              {group.lines.length === 0 ? (
+              {!report.inlineLines ? (
+                <p className="px-4 py-4 text-sm text-muted-foreground">
+                  {group.lineCount.toLocaleString("en-PK")} expense lines. They are listed under the groups so a large period stays readable.
+                </p>
+              ) : group.lines.length === 0 ? (
                 <p className="px-4 py-6 text-sm text-muted-foreground">No expenses in this period.</p>
               ) : (
                 <div className="overflow-x-auto">
@@ -250,10 +255,85 @@ export function ReportScreen({
             </p>
             <TotalsGrid assignedLabel={assignedLabel} totals={grand} />
           </section>
+
+          {!report.inlineLines && report.lineTotal > 0 ? (
+            <section className="rounded-xl border border-border bg-card">
+              <div className="border-b border-border px-4 py-3">
+                <h2 className="font-display text-2xl">Expense lines</h2>
+                <p className="text-sm text-muted-foreground">{report.lineTotal.toLocaleString("en-PK")} lines in this report</p>
+              </div>
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Date</TableHead>
+                      <TableHead>{kind === "heads" ? "Head / donor" : "Donor / head"}</TableHead>
+                      <TableHead>Description</TableHead>
+                      <TableHead className="text-right">Amount</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Invoice</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {report.pagedLines.map((line) => (
+                      <TableRow key={line.id}>
+                        <TableCell className="whitespace-nowrap">{formatDisplayDate(line.date)}</TableCell>
+                        <TableCell>
+                          <div>{kind === "heads" ? line.headName : line.donorName}</div>
+                          <div className="text-xs text-muted-foreground">{kind === "heads" ? line.donorName : line.headName}</div>
+                        </TableCell>
+                        <TableCell>
+                          <div>{line.description}</div>
+                          {line.vendor ? <div className="text-xs text-muted-foreground">{line.vendor}</div> : null}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Money paisa={line.amountPaisa} />
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={line.cleared ? "secondary" : "outline"}>{line.cleared ? "Cleared" : "Not cleared"}</Badge>
+                        </TableCell>
+                        <TableCell>
+                          {line.hasInvoice ? (
+                            <a className="font-medium text-primary underline-offset-4 hover:underline" href={`/api/invoices/${line.id}`}>
+                              Invoice
+                            </a>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+              <div className="px-4">
+                <ListPager
+                  page={report.linePage}
+                  total={report.lineTotal}
+                  pageSize={REPORT_LINE_PAGE}
+                  pageKey="lpage"
+                  query={lineParams(filters, report).toString()}
+                  pathname={base}
+                />
+              </div>
+            </section>
+          ) : null}
         </div>
       )}
     </article>
   );
+}
+
+function groupParams(filters: ReportFilters, report: ExpenseReport) {
+  const params = reportSearchParams(filters);
+  if (report.linePage > 1) params.set("lpage", String(report.linePage));
+  return params;
+}
+
+function lineParams(filters: ReportFilters, report: ExpenseReport) {
+  const params = reportSearchParams(filters);
+  if (report.groupPage > 1) params.set("gpage", String(report.groupPage));
+  return params;
 }
 
 function TotalsGrid({

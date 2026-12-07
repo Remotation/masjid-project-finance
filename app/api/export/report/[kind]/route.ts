@@ -1,12 +1,12 @@
 import { NextResponse } from "next/server";
 import { canViewReports } from "@/lib/access";
 import { getActiveUser } from "@/lib/auth";
-import { todayInKarachi } from "@/lib/dates";
-import { describePeriod, formatGeneratedAt, parseReportFilters } from "@/lib/report-model";
+import { formatDisplayDate, todayInKarachi } from "@/lib/dates";
+import { describePeriod, formatGeneratedAt, paisaExport, parseReportFilters } from "@/lib/report-model";
 import { filterLabel, isReportKind, reportSheets, reportTitles } from "@/lib/report-export";
-import { donorWiseReport, headWiseReport } from "@/lib/reports";
-import { listDonorChoices, listDonorTypes, listHeadChoices } from "@/lib/queries";
-import { csvDocument, workbookSheets } from "@/lib/sheets";
+import { donorWiseReport, headWiseReport, iterateReportLines } from "@/lib/reports";
+import { listDonorTypes, listHeadChoices, lookupChoice } from "@/lib/queries";
+import { csvRowStream, workbookSheets } from "@/lib/sheets";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,10 +23,10 @@ export async function GET(request: Request, context: { params: Promise<{ kind: s
   const params = Object.fromEntries(url.searchParams.entries());
   const today = todayInKarachi();
   const filters = parseReportFilters(params, today);
-  const [report, heads, donors, types] = await Promise.all([
-    kind === "heads" ? headWiseReport(filters) : donorWiseReport(filters),
+  const [report, heads, donorName, types] = await Promise.all([
+    kind === "heads" ? headWiseReport(filters, { summaryOnly: true }) : donorWiseReport(filters, { summaryOnly: true }),
     listHeadChoices(),
-    listDonorChoices(),
+    filters.donorId ? lookupChoice("donors", filters.donorId) : Promise.resolve(undefined),
     kind === "donors" ? listDonorTypes() : Promise.resolve([]),
   ]);
 
@@ -38,7 +38,7 @@ export async function GET(request: Request, context: { params: Promise<{ kind: s
       filters,
       {
         head: heads.find((head) => head.id === filters.headId)?.name,
-        donor: donors.find((donor) => donor.id === filters.donorId)?.name,
+        donor: donorName,
         type: types.find((type) => type.id === filters.donorTypeId)?.name,
       },
       { includeCategory: kind === "donors" }
@@ -50,7 +50,7 @@ export async function GET(request: Request, context: { params: Promise<{ kind: s
   const filename = `qutbi-${kind}-report-${today}.${format}`;
 
   if (format === "xlsx") {
-    const body = await workbookSheets(sheets);
+    const body = await workbookSheets([sheets[0]]);
     return new NextResponse(new Uint8Array(body), {
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -61,11 +61,40 @@ export async function GET(request: Request, context: { params: Promise<{ kind: s
   }
 
   const detail = sheets[1];
-  return new NextResponse(csvDocument(detail.titles, detail.headers, detail.rows), {
+  return new NextResponse(csvRowStream(detail.headers, lineBatches(kind, filters)), {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="${filename}"`,
       "Cache-Control": "private, no-store",
     },
   });
+}
+
+async function* lineBatches(kind: "heads" | "donors", filters: Parameters<typeof headWiseReport>[0]) {
+  const side = kind === "heads" ? "head" : "donor";
+  for await (const batch of iterateReportLines(side, filters)) {
+    yield batch.map((line) =>
+      kind === "heads"
+        ? [
+            line.headName,
+            formatDisplayDate(line.date),
+            line.donorName,
+            line.donorTypeName,
+            line.description,
+            line.vendor ?? "",
+            paisaExport(line.amountPaisa),
+            line.cleared ? "Cleared" : "Not cleared",
+          ]
+        : [
+            line.donorName,
+            line.donorTypeName,
+            formatDisplayDate(line.date),
+            line.headName,
+            line.description,
+            line.vendor ?? "",
+            paisaExport(line.amountPaisa),
+            line.cleared ? "Cleared" : "Not cleared",
+          ]
+    );
+  }
 }

@@ -6,8 +6,9 @@ import { isUuid } from "@/lib/filters";
 import { parseExpenseFilters } from "@/lib/filters";
 import { isImportEntity } from "@/lib/import-templates";
 import { paisaToRupees } from "@/lib/money";
-import { listDonors, listExpenses, listHeads, listUsers } from "@/lib/queries";
-import { csvBuffer, workbookBuffer } from "@/lib/sheets";
+import { pageCount } from "@/lib/paging";
+import { expenseBatch, listDonorPage, listHeadPage, listUsers } from "@/lib/queries";
+import { csvBuffer, csvRowStream, workbookBuffer, xlsxRowStream } from "@/lib/sheets";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,8 +25,30 @@ export async function GET(request: Request, context: { params: Promise<{ entity:
 
   const url = new URL(request.url);
   const format = url.searchParams.get("format") === "xlsx" ? "xlsx" : "csv";
-  const built = await build(entity, url);
   const filename = `qutbi-${entity}-${todayInKarachi()}.${format}`;
+
+  if (entity === "expenses" || entity === "donors" || entity === "heads") {
+    const headers = exportHeaders(entity);
+    const batches = exportBatches(entity, url);
+    if (format === "csv") {
+      return new NextResponse(csvRowStream(headers, batches), {
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": `attachment; filename="${filename}"`,
+          "Cache-Control": "private, no-store",
+        },
+      });
+    }
+    return new NextResponse(xlsxRowStream(headers, batches), {
+      headers: {
+        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": `attachment; filename="${filename}"`,
+        "Cache-Control": "private, no-store",
+      },
+    });
+  }
+
+  const built = await buildUsers(url);
 
   if (format === "xlsx") {
     const body = await workbookBuffer(built.headers, built.rows);
@@ -47,26 +70,36 @@ export async function GET(request: Request, context: { params: Promise<{ entity:
   });
 }
 
-async function build(entity: string, url: URL): Promise<{ headers: string[]; rows: (string | number | null)[][] }> {
+function exportHeaders(entity: string): string[] {
+  if (entity === "heads") return ["name", "budget_rs", "spent_rs", "remaining_rs", "notes"];
+  if (entity === "donors") return ["name", "type", "phone", "email", "notes", "pledged_rs", "used_rs", "remaining_rs"];
+  return ["date", "head", "donor", "donor_type", "description", "vendor", "amount_rs", "cleared"];
+}
+
+async function* exportBatches(entity: string, url: URL): AsyncGenerator<(string | number | null)[][]> {
   if (entity === "heads") {
-    const rows = await listHeads();
-    return {
-      headers: ["name", "budget_rs", "spent_rs", "remaining_rs", "notes"],
-      rows: rows.map((row) => [
+    let page = 1;
+    while (true) {
+      const result = await listHeadPage({ page, q: url.searchParams.get("q") ?? "" });
+      if (result.rows.length === 0) return;
+      yield result.rows.map((row) => [
         row.name,
         paisaToRupees(row.budgetPaisa).toFixed(2),
         paisaToRupees(row.spentPaisa).toFixed(2),
         paisaToRupees(row.remainingPaisa).toFixed(2),
         row.notes ?? "",
-      ]),
-    };
+      ]);
+      if (page >= pageCount(result.total)) return;
+      page += 1;
+    }
   }
   if (entity === "donors") {
     const type = url.searchParams.get("type") ?? "";
-    const rows = await listDonors(isUuid(type) ? type : undefined);
-    return {
-      headers: ["name", "type", "phone", "email", "notes", "pledged_rs", "used_rs", "remaining_rs"],
-      rows: rows.map((row) => [
+    let page = 1;
+    while (true) {
+      const result = await listDonorPage({ page, typeId: isUuid(type) ? type : undefined, q: url.searchParams.get("q") ?? "" });
+      if (result.rows.length === 0) return;
+      yield result.rows.map((row) => [
         row.name,
         row.donorTypeName,
         row.phone ?? "",
@@ -75,20 +108,10 @@ async function build(entity: string, url: URL): Promise<{ headers: string[]; row
         paisaToRupees(row.pledgedPaisa).toFixed(2),
         paisaToRupees(row.spentPaisa).toFixed(2),
         paisaToRupees(row.remainingPaisa).toFixed(2),
-      ]),
-    };
-  }
-  if (entity === "users") {
-    const role = url.searchParams.get("role") ?? "";
-    const active = url.searchParams.get("active");
-    const rows = await listUsers({
-      role: isAppRole(role) ? role : undefined,
-      active: active === "active" || active === "inactive" ? active : undefined,
-    });
-    return {
-      headers: ["name", "username", "email", "role", "active"],
-      rows: rows.map((row) => [row.name, row.username, row.email ?? "", row.role, row.active ? "yes" : "no"]),
-    };
+      ]);
+      if (page >= pageCount(result.total)) return;
+      page += 1;
+    }
   }
   const filters = parseExpenseFilters({
     head: url.searchParams.get("head") ?? undefined,
@@ -97,10 +120,12 @@ async function build(entity: string, url: URL): Promise<{ headers: string[]; row
     from: url.searchParams.get("from") ?? undefined,
     to: url.searchParams.get("to") ?? undefined,
   });
-  const rows = await listExpenses(filters);
-  return {
-    headers: ["date", "head", "donor", "donor_type", "description", "vendor", "amount_rs", "cleared"],
-    rows: rows.map((row) => [
+  let offset = 0;
+  const batch = 1_000;
+  while (true) {
+    const rows = await expenseBatch(filters, offset, batch, url.searchParams.get("q") ?? "");
+    if (rows.length === 0) return;
+    yield rows.map((row) => [
       formatDisplayDate(row.expenseDate),
       row.headName,
       row.donorName,
@@ -109,6 +134,21 @@ async function build(entity: string, url: URL): Promise<{ headers: string[]; row
       row.vendor ?? "",
       paisaToRupees(row.amountPaisa).toFixed(2),
       row.cleared ? "yes" : "no",
-    ]),
+    ]);
+    if (rows.length < batch) return;
+    offset += rows.length;
+  }
+}
+
+async function buildUsers(url: URL): Promise<{ headers: string[]; rows: (string | number | null)[][] }> {
+  const role = url.searchParams.get("role") ?? "";
+  const active = url.searchParams.get("active");
+  const rows = await listUsers({
+    role: isAppRole(role) ? role : undefined,
+    active: active === "active" || active === "inactive" ? active : undefined,
+  });
+  return {
+    headers: ["name", "username", "email", "role", "active"],
+    rows: rows.map((row) => [row.name, row.username, row.email ?? "", row.role, row.active ? "yes" : "no"]),
   };
 }

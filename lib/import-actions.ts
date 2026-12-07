@@ -3,6 +3,7 @@
 import bcrypt from "bcryptjs";
 import { sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { refreshDonors, refreshHeads } from "@/lib/cache-tags";
 import { redirect } from "next/navigation";
 import { canImport, isAppRole } from "@/lib/access";
 import { requireFreshAdmin, requireFreshUser } from "@/lib/auth";
@@ -202,5 +203,7 @@ export async function importFile(
   revalidatePath("/donors");
   revalidatePath("/expenses");
   revalidatePath("/users");
+  refreshHeads();
+  refreshDonors();
   redirect(`${entityPath(entity as ImportEntityName)}?saved=imported&count=${applied}`);
 }

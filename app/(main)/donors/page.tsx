@@ -7,10 +7,12 @@ import { AddDonorDialog, EditDonorDialog } from "@/components/record-dialogs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ListPager } from "@/components/list-pager";
 import { deleteDonor } from "@/lib/actions";
 import { requireUser } from "@/lib/auth";
 import { isUuid } from "@/lib/filters";
-import { listDonorTypes, listDonors } from "@/lib/queries";
+import { LIST_PAGE_SIZE, parsePage, searchTerm, sortDir } from "@/lib/paging";
+import { listDonorPage, listDonorTypes } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Donors" };
@@ -25,7 +27,19 @@ export default async function DonorsPage({
   const params = await searchParams;
   const typeId = one(params.type);
   const selectedType = typeId && isUuid(typeId) ? typeId : undefined;
-  const [donors, types] = await Promise.all([listDonors(selectedType), listDonorTypes()]);
+  const q = searchTerm(params.q);
+  const sort = one(params.sort) === "pledged" ? "pledged" : "name";
+  const dir = one(params.dir) === "desc" || one(params.sort) === "name" ? sortDir(params.dir) : sortDir(params.dir);
+  const [result, types] = await Promise.all([
+    listDonorPage({ page: parsePage(params.page), typeId: selectedType, q, sort, dir: sort === "name" && !one(params.dir) ? "asc" : dir }),
+    listDonorTypes(),
+  ]);
+  const donors = result.rows;
+  const listParams = new URLSearchParams();
+  if (selectedType) listParams.set("type", selectedType);
+  if (q) listParams.set("q", q);
+  if (sort !== "name") listParams.set("sort", sort);
+  if ((sort === "name" ? "asc" : "desc") !== (sort === "name" && !one(params.dir) ? "asc" : dir)) listParams.set("dir", sort === "name" && !one(params.dir) ? "asc" : dir);
 
   return (
     <div>
@@ -36,8 +50,12 @@ export default async function DonorsPage({
         action={admin ? <AddDonorDialog types={types} /> : null}
       />
       <Flash saved={one(params.saved)} error={one(params.error)} count={one(params.count)} />
-      <DataTools entity="donors" query={selectedType ? `type=${selectedType}` : ""} canImport={admin} />
+      <DataTools entity="donors" query={listParams.toString()} canImport={admin} />
       <form method="get" className="mb-4 flex flex-wrap items-end gap-3">
+        <label className="grid gap-1 text-sm">
+          <span className="font-medium">Search</span>
+          <input name="q" defaultValue={q} placeholder="Donor name" className="field min-w-52" />
+        </label>
         <label className="grid gap-1 text-sm">
           <span className="font-medium">Donor type</span>
           <select name="type" defaultValue={selectedType ?? ""} className="field min-w-52">
@@ -117,6 +135,7 @@ export default async function DonorsPage({
           </TableBody>
         </Table>
       </div>
+      <ListPager page={result.page} total={result.total} pageSize={LIST_PAGE_SIZE} query={listParams.toString()} pathname="/donors" />
     </div>
   );
 }

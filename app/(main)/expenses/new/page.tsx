@@ -3,12 +3,12 @@ import { PageHeader } from "@/components/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { createExpense } from "@/lib/actions";
 import { todayInKarachi } from "@/lib/dates";
-import { listDonorChoices, listHeadChoices } from "@/lib/queries";
+import { listHeadChoices } from "@/lib/queries";
 
 export const metadata = { title: "Add expense" };
 
 export default async function NewExpensePage() {
-  const [heads, donors] = await Promise.all([listHeadChoices(), listDonorChoices()]);
+  const heads = await listHeadChoices();
 
   return (
     <div>
@@ -22,7 +22,6 @@ export default async function NewExpensePage() {
           <ExpenseForm
             action={createExpense}
             heads={heads.map((head) => ({ id: head.id, name: head.name }))}
-            donors={donors.map((donor) => ({ id: donor.id, name: donor.name }))}
             submitLabel="Save expense"
             idempotent
             initial={{

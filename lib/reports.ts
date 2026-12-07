@@ -13,9 +13,28 @@ import {
   type ReportTotals,
 } from "@/lib/report-model";
 
+export const REPORT_GROUP_PAGE = 40;
+export const REPORT_INLINE_LIMIT = 200;
+export const REPORT_LINE_PAGE = 100;
+
+export type ReportQuery = {
+  groupPage?: number;
+  linePage?: number;
+  /** Every group summary, and no expense lines. Used by exports. */
+  summaryOnly?: boolean;
+};
+
 export type ExpenseReport = {
   groups: ReportGroup[];
   grand: ReportTotals;
+  groupPage: number;
+  groupPages: number;
+  groupTotal: number;
+  inlineLines: boolean;
+  pagedLines: ReportLine[];
+  linePage: number;
+  linePages: number;
+  lineTotal: number;
 };
 
 function activityPredicates(filters: ReportFilters, side: "head" | "donor"): SQL[] {
@@ -44,61 +63,127 @@ const lineSelection = {
   hasInvoice: sql<boolean>`${expenses.invoiceKey} is not null`,
 };
 
-function bucketLines(lines: ReportLine[]): Map<string, ReportLine[]> {
-  const buckets = new Map<string, ReportLine[]>();
-  for (const line of lines) {
-    const key = line.headId;
-    const list = buckets.get(key);
-    if (list) list.push(line);
-    else buckets.set(key, [line]);
-  }
-  return buckets;
-}
-
 function keepGroup(lineCount: number, idle: boolean, explicitlySelected: boolean): boolean {
   return lineCount > 0 || idle || explicitlySelected;
 }
 
-export async function headWiseReport(filters: ReportFilters): Promise<ExpenseReport> {
+function pageOf<T>(rows: T[], page: number | undefined, pageSize: number, all: boolean): { page: number; pages: number; slice: T[] } {
+  const pages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const current = all ? 1 : Math.min(Math.max(1, page ?? 1), pages);
+  const slice = all ? rows : rows.slice((current - 1) * pageSize, current * pageSize);
+  return { page: current, pages, slice };
+}
+
+async function loadLines(where: SQL | undefined, side: "head" | "donor", limit?: number, offset?: number): Promise<ReportLine[]> {
+  const order =
+    side === "head"
+      ? [asc(heads.sortOrder), asc(heads.name), asc(expenses.expenseDate), asc(expenses.id)]
+      : [asc(donors.name), asc(expenses.expenseDate), asc(expenses.id)];
+  const query = db
+    .select(lineSelection)
+    .from(expenses)
+    .innerJoin(heads, eq(expenses.headId, heads.id))
+    .innerJoin(donors, eq(expenses.donorId, donors.id))
+    .innerJoin(donorTypes, eq(donors.donorTypeId, donorTypes.id))
+    .where(where)
+    .orderBy(...order);
+  if (limit == null) return query;
+  return query.limit(limit).offset(offset ?? 0);
+}
+
+async function present(
+  all: ReportGroup[],
+  query: ReportQuery,
+  side: "head" | "donor",
+  where: SQL | undefined
+): Promise<ExpenseReport> {
+  const grand = addReportTotals(all);
+  const groupsPage = pageOf(all, query.groupPage, REPORT_GROUP_PAGE, query.summaryOnly === true);
+  const lineTotal = grand.lineCount;
+  const linePages = Math.max(1, Math.ceil(lineTotal / REPORT_LINE_PAGE));
+  const linePage = Math.min(Math.max(1, query.linePage ?? 1), linePages);
+  const inlineLines = query.summaryOnly !== true && lineTotal > 0 && lineTotal <= REPORT_INLINE_LIMIT;
+  const groups = groupsPage.slice;
+
+  if (query.summaryOnly || lineTotal === 0) {
+    return {
+      groups,
+      grand,
+      groupPage: groupsPage.page,
+      groupPages: groupsPage.pages,
+      groupTotal: all.length,
+      inlineLines: false,
+      pagedLines: [],
+      linePage,
+      linePages,
+      lineTotal,
+    };
+  }
+
+  if (inlineLines) {
+    const lineRows = await loadLines(where, side);
+    const buckets = new Map<string, ReportLine[]>();
+    for (const line of lineRows) {
+      const key = side === "head" ? line.headId : line.donorId;
+      const list = buckets.get(key);
+      if (list) list.push(line);
+      else buckets.set(key, [line]);
+    }
+    for (const group of groups) group.lines = buckets.get(group.id) ?? [];
+    return {
+      groups,
+      grand,
+      groupPage: groupsPage.page,
+      groupPages: groupsPage.pages,
+      groupTotal: all.length,
+      inlineLines: true,
+      pagedLines: [],
+      linePage,
+      linePages,
+      lineTotal,
+    };
+  }
+
+  const pagedLines = await loadLines(where, side, REPORT_LINE_PAGE, (linePage - 1) * REPORT_LINE_PAGE);
+  return {
+    groups,
+    grand,
+    groupPage: groupsPage.page,
+    groupPages: groupsPage.pages,
+    groupTotal: all.length,
+    inlineLines: false,
+    pagedLines,
+    linePage,
+    linePages,
+    lineTotal,
+  };
+}
+
+export async function headWiseReport(filters: ReportFilters, query: ReportQuery = {}): Promise<ExpenseReport> {
   const activity = activityPredicates(filters, "head");
   const idle = showIdleHeads(filters);
+  const grouped = await db
+    .select({
+      id: heads.id,
+      name: heads.name,
+      assignedPaisa: heads.budgetPaisa,
+      spent: sql<string>`coalesce(sum(${expenses.amountPaisa}), 0)::text`,
+      cleared: sql<string>`coalesce(sum(${expenses.amountPaisa}) filter (where ${expenses.cleared}), 0)::text`,
+      uncleared: sql<string>`coalesce(sum(${expenses.amountPaisa}) filter (where not ${expenses.cleared}), 0)::text`,
+      lineCount: sql<string>`count(${expenses.id})::text`,
+    })
+    .from(heads)
+    .leftJoin(expenses, and(eq(expenses.headId, heads.id), ...activity))
+    .where(filters.headId ? eq(heads.id, filters.headId) : undefined)
+    .groupBy(heads.id)
+    .orderBy(asc(heads.sortOrder), asc(heads.name));
 
-  const [grouped, lineRows] = await Promise.all([
-    db
-      .select({
-        id: heads.id,
-        name: heads.name,
-        assignedPaisa: heads.budgetPaisa,
-        spent: sql<string>`coalesce(sum(${expenses.amountPaisa}), 0)::text`,
-        cleared: sql<string>`coalesce(sum(${expenses.amountPaisa}) filter (where ${expenses.cleared}), 0)::text`,
-        uncleared: sql<string>`coalesce(sum(${expenses.amountPaisa}) filter (where not ${expenses.cleared}), 0)::text`,
-        lineCount: sql<string>`count(${expenses.id})::text`,
-      })
-      .from(heads)
-      .leftJoin(expenses, and(eq(expenses.headId, heads.id), ...activity))
-      .where(filters.headId ? eq(heads.id, filters.headId) : undefined)
-      .groupBy(heads.id)
-      .orderBy(asc(heads.sortOrder), asc(heads.name)),
-    db
-      .select(lineSelection)
-      .from(expenses)
-      .innerJoin(heads, eq(expenses.headId, heads.id))
-      .innerJoin(donors, eq(expenses.donorId, donors.id))
-      .innerJoin(donorTypes, eq(donors.donorTypeId, donorTypes.id))
-      .where(and(...activity, filters.headId ? eq(expenses.headId, filters.headId) : undefined))
-      .orderBy(asc(heads.sortOrder), asc(heads.name), asc(expenses.expenseDate), asc(expenses.id)),
-  ]);
-
-  const linesByHead = bucketLines(lineRows);
-  const groups: ReportGroup[] = [];
+  const all: ReportGroup[] = [];
   for (const row of grouped) {
     const lineCount = Number(row.lineCount);
     if (!keepGroup(lineCount, idle, row.id === filters.headId)) continue;
-    const spentPaisa = asMoney(row.spent);
-    const clearedPaisa = asMoney(row.cleared);
-    const unclearedPaisa = asMoney(row.uncleared);
-    const totals = groupTotals(row.assignedPaisa, spentPaisa, clearedPaisa, unclearedPaisa, lineCount);
-    groups.push({
+    const totals = groupTotals(row.assignedPaisa, asMoney(row.spent), asMoney(row.cleared), asMoney(row.uncleared), lineCount);
+    all.push({
       id: row.id,
       name: row.name,
       category: null,
@@ -107,62 +192,46 @@ export async function headWiseReport(filters: ReportFilters): Promise<ExpenseRep
       clearedPaisa: totals.clearedPaisa,
       unclearedPaisa: totals.unclearedPaisa,
       remainingPaisa: totals.remainingPaisa,
-      lines: linesByHead.get(row.id) ?? [],
+      lineCount,
+      lines: [],
     });
   }
 
-  return { groups, grand: addReportTotals(groups) };
+  const where = and(...activity, filters.headId ? eq(expenses.headId, filters.headId) : undefined);
+  return present(all, query, "head", where);
 }
 
-export async function donorWiseReport(filters: ReportFilters): Promise<ExpenseReport> {
+export async function donorWiseReport(filters: ReportFilters, query: ReportQuery = {}): Promise<ExpenseReport> {
   const activity = activityPredicates(filters, "donor");
   const idle = showIdleDonors(filters);
   const donorWhere = and(
     filters.donorId ? eq(donors.id, filters.donorId) : undefined,
     filters.donorTypeId ? eq(donors.donorTypeId, filters.donorTypeId) : undefined
   );
+  const grouped = await db
+    .select({
+      id: donors.id,
+      name: donors.name,
+      category: donorTypes.name,
+      assignedPaisa: donors.pledgedPaisa,
+      spent: sql<string>`coalesce(sum(${expenses.amountPaisa}), 0)::text`,
+      cleared: sql<string>`coalesce(sum(${expenses.amountPaisa}) filter (where ${expenses.cleared}), 0)::text`,
+      uncleared: sql<string>`coalesce(sum(${expenses.amountPaisa}) filter (where not ${expenses.cleared}), 0)::text`,
+      lineCount: sql<string>`count(${expenses.id})::text`,
+    })
+    .from(donors)
+    .innerJoin(donorTypes, eq(donors.donorTypeId, donorTypes.id))
+    .leftJoin(expenses, and(eq(expenses.donorId, donors.id), ...activity))
+    .where(donorWhere)
+    .groupBy(donors.id, donorTypes.name)
+    .orderBy(asc(donors.name));
 
-  const [grouped, lineRows] = await Promise.all([
-    db
-      .select({
-        id: donors.id,
-        name: donors.name,
-        category: donorTypes.name,
-        assignedPaisa: donors.pledgedPaisa,
-        spent: sql<string>`coalesce(sum(${expenses.amountPaisa}), 0)::text`,
-        cleared: sql<string>`coalesce(sum(${expenses.amountPaisa}) filter (where ${expenses.cleared}), 0)::text`,
-        uncleared: sql<string>`coalesce(sum(${expenses.amountPaisa}) filter (where not ${expenses.cleared}), 0)::text`,
-        lineCount: sql<string>`count(${expenses.id})::text`,
-      })
-      .from(donors)
-      .innerJoin(donorTypes, eq(donors.donorTypeId, donorTypes.id))
-      .leftJoin(expenses, and(eq(expenses.donorId, donors.id), ...activity))
-      .where(donorWhere)
-      .groupBy(donors.id, donorTypes.name)
-      .orderBy(asc(donors.name)),
-    db
-      .select(lineSelection)
-      .from(expenses)
-      .innerJoin(heads, eq(expenses.headId, heads.id))
-      .innerJoin(donors, eq(expenses.donorId, donors.id))
-      .innerJoin(donorTypes, eq(donors.donorTypeId, donorTypes.id))
-      .where(and(...activity, donorWhere))
-      .orderBy(asc(donors.name), asc(expenses.expenseDate), asc(expenses.id)),
-  ]);
-
-  const linesByDonor = new Map<string, ReportLine[]>();
-  for (const line of lineRows) {
-    const list = linesByDonor.get(line.donorId);
-    if (list) list.push(line);
-    else linesByDonor.set(line.donorId, [line]);
-  }
-
-  const groups: ReportGroup[] = [];
+  const all: ReportGroup[] = [];
   for (const row of grouped) {
     const lineCount = Number(row.lineCount);
     if (!keepGroup(lineCount, idle, row.id === filters.donorId)) continue;
     const totals = groupTotals(row.assignedPaisa, asMoney(row.spent), asMoney(row.cleared), asMoney(row.uncleared), lineCount);
-    groups.push({
+    all.push({
       id: row.id,
       name: row.name,
       category: row.category,
@@ -171,9 +240,35 @@ export async function donorWiseReport(filters: ReportFilters): Promise<ExpenseRe
       clearedPaisa: totals.clearedPaisa,
       unclearedPaisa: totals.unclearedPaisa,
       remainingPaisa: totals.remainingPaisa,
-      lines: linesByDonor.get(row.id) ?? [],
+      lineCount,
+      lines: [],
     });
   }
 
-  return { groups, grand: addReportTotals(groups) };
+  return present(all, query, "donor", and(...activity, donorWhere));
+}
+
+/** Batches of report lines for a streamed export. */
+export async function* iterateReportLines(
+  side: "head" | "donor",
+  filters: ReportFilters,
+  batchSize = 1_000
+): AsyncGenerator<ReportLine[]> {
+  const activity = activityPredicates(filters, side);
+  const where =
+    side === "head"
+      ? and(...activity, filters.headId ? eq(expenses.headId, filters.headId) : undefined)
+      : and(
+          ...activity,
+          filters.donorId ? eq(expenses.donorId, filters.donorId) : undefined,
+          filters.donorTypeId ? eq(donors.donorTypeId, filters.donorTypeId) : undefined
+        );
+  let offset = 0;
+  while (true) {
+    const rows = await loadLines(where, side, batchSize, offset);
+    if (rows.length === 0) return;
+    yield rows;
+    if (rows.length < batchSize) return;
+    offset += rows.length;
+  }
 }
