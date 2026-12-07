@@ -1,5 +1,6 @@
 import { drizzle } from "drizzle-orm/node-postgres";
 import pg from "pg";
+import { databaseUrl } from "../database-url";
 import * as schema from "./schema";
 
 /**
@@ -11,7 +12,7 @@ const globalForPg = globalThis as unknown as { masjidPool?: pg.Pool };
 function getPool() {
   if (!globalForPg.masjidPool) {
     globalForPg.masjidPool = new pg.Pool({
-      connectionString: process.env.DATABASE_URL,
+      connectionString: databaseUrl(),
       max: 3,
       idleTimeoutMillis: 20_000,
       connectionTimeoutMillis: 10_000,

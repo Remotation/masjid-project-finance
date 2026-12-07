@@ -1,6 +1,7 @@
 import bcrypt from "bcryptjs";
 import { eq, sql } from "drizzle-orm";
 import { SEEDED_HEADS } from "../lib/constants";
+import { databaseUrl } from "../lib/database-url";
 import { db } from "../lib/db";
 import { donorTypes, heads, users } from "../lib/db/schema";
 import { PAISA_PER_RUPEE } from "../lib/money";
@@ -16,8 +17,10 @@ function requiredEnv(value: string | undefined, message: string): string {
   return value;
 }
 
-if (!process.env.DATABASE_URL) {
-  console.error("DATABASE_URL is required.");
+if (!databaseUrl()) {
+  console.error(
+    "A pooled Postgres URL is required. Set DATABASE_URL, or MPF_DATABASE_URL / MPF_POSTGRES_URL (Neon on Vercel), or POSTGRES_URL."
+  );
   process.exit(1);
 }
 
