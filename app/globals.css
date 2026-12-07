@@ -79,6 +79,19 @@
   }
 }
 
+@keyframes navigation-slide {
+  from {
+    transform: translateX(-120%);
+  }
+  to {
+    transform: translateX(320%);
+  }
+}
+
+.navigation-bar {
+  animation: navigation-slide 1s ease-in-out infinite;
+}
+
 @layer components {
   .field {
     @apply border-input bg-card h-11 w-full rounded-md border px-3 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] md:text-sm;

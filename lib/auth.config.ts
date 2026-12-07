@@ -1,4 +1,5 @@
 import type { NextAuthConfig } from "next-auth";
+import { isAppRole } from "@/lib/access";
 
 /**
  * Edge-safe auth config — no Node.js imports (no pg, bcrypt, drizzle).
@@ -40,12 +41,21 @@ export const authConfig: NextAuthConfig = {
     jwt({ token, user }) {
       if (user?.id) {
         token.sub = user.id;
+        if (user.username) token.username = user.username;
+        if (user.role && isAppRole(user.role)) token.role = user.role;
+        if (typeof user.active === "boolean") token.active = user.active;
+        token.donorId = user.donorId ?? null;
       }
       return token;
     },
     session({ session, token }) {
       if (session.user && token.sub) {
         session.user.id = token.sub;
+        session.user.username = typeof token.username === "string" ? token.username : undefined;
+        const role = token.role;
+        session.user.role = typeof role === "string" && isAppRole(role) ? role : undefined;
+        session.user.active = typeof token.active === "boolean" ? token.active : undefined;
+        session.user.donorId = typeof token.donorId === "string" ? token.donorId : null;
       }
       return session;
     },

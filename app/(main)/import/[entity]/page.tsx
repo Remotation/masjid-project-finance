@@ -26,7 +26,7 @@ export default async function ImportPage({ params }: { params: Promise<{ entity:
         lede="Check the file first. Each row is validated on its own. Nothing is saved until you confirm, and rows with errors are skipped."
         action={
           <Button variant="outline" asChild>
-            <Link href={entityPath(entity)}>Back</Link>
+            <Link href={entityPath(entity)} prefetch={false}>Back</Link>
           </Button>
         }
       />

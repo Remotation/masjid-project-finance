@@ -4,12 +4,13 @@ import { Flash } from "@/components/flash";
 import { Money } from "@/components/money";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
+import { SubmitButton } from "@/components/submit-button";
 import { Button } from "@/components/ui/button";
 import { DataTools } from "@/components/data-tools";
 import { deleteExpense, toggleCleared } from "@/lib/actions";
 import { formatDisplayDate } from "@/lib/dates";
 import { filtersToQuery, parseExpenseFilters } from "@/lib/filters";
-import { listDonors, listExpenses, listHeads } from "@/lib/queries";
+import { listDonorChoices, listExpenses, listHeadChoices } from "@/lib/queries";
 
 export const metadata = { title: "Expenses" };
 
@@ -20,7 +21,7 @@ export default async function ExpensesPage({
 }) {
   const params = await searchParams;
   const filters = parseExpenseFilters(params);
-  const [rows, heads, donors] = await Promise.all([listExpenses(filters), listHeads(), listDonors()]);
+  const [rows, heads, donors] = await Promise.all([listExpenses(filters), listHeadChoices(), listDonorChoices()]);
   const query = filtersToQuery(filters);
   const returnTo = query ? `/expenses?${query}` : "/expenses";
   const total = rows.reduce((sum, row) => sum + row.amountPaisa, 0);
@@ -33,7 +34,7 @@ export default async function ExpensesPage({
         lede="Each expense is charged to one head and funded by one donor. Clearing an invoice marks it paid. It still counts against the budget and the pledge either way."
         action={
           <Button asChild>
-            <Link href="/expenses/new">Add expense</Link>
+            <Link href="/expenses/new" prefetch={false}>Add expense</Link>
           </Button>
         }
       />
@@ -84,7 +85,7 @@ export default async function ExpensesPage({
             Apply filters
           </Button>
           <Button variant="outline" asChild>
-            <Link href="/expenses">Clear</Link>
+            <Link href="/expenses" prefetch={false}>Clear</Link>
           </Button>
         </div>
       </form>
@@ -133,12 +134,12 @@ export default async function ExpensesPage({
                 <form action={toggleCleared}>
                   <input type="hidden" name="id" value={row.id} />
                   <input type="hidden" name="returnTo" value={returnTo} />
-                  <Button type="submit" size="sm" variant={row.cleared ? "secondary" : "default"}>
+                  <SubmitButton size="sm" variant={row.cleared ? "secondary" : "default"} pendingLabel="Updating...">
                     {row.cleared ? "Mark not cleared" : "Mark cleared"}
-                  </Button>
+                  </SubmitButton>
                 </form>
                 <Button size="sm" variant="outline" asChild>
-                  <Link href={`/expenses/${row.id}`}>Edit</Link>
+                  <Link href={`/expenses/${row.id}`} prefetch={false}>Edit</Link>
                 </Button>
                 <ConfirmDelete
                   action={deleteExpense}

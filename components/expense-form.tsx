@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { AmountField } from "@/components/amount-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,18 +31,22 @@ export function ExpenseForm({
   donors,
   initial,
   submitLabel,
+  idempotent = false,
 }: {
   action: (state: ActionState, formData: FormData) => Promise<ActionState>;
   heads: ExpenseOption[];
   donors: ExpenseOption[];
   initial: ExpenseInitial;
   submitLabel: string;
+  idempotent?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(action, initialState);
+  const [requestId] = useState(() => crypto.randomUUID());
   const blocked = heads.length === 0 || donors.length === 0;
 
   return (
     <form action={formAction} className="grid gap-5">
+      {idempotent ? <input type="hidden" name="clientRequestId" value={requestId} /> : null}
       {state.error ? (
         <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
           {state.error}
@@ -144,7 +148,7 @@ export function ExpenseForm({
 
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button type="button" variant="outline" asChild>
-          <Link href="/expenses">Cancel</Link>
+          <Link href="/expenses" prefetch={false}>Cancel</Link>
         </Button>
         <Button type="submit" disabled={blocked} loading={pending} loadingText="Saving...">
           {submitLabel}

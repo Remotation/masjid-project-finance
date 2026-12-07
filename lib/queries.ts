@@ -73,25 +73,33 @@ export type DashboardData = {
   expenseCount: number;
 };
 
-async function spentBy(column: "head" | "donor") {
-  const idColumn = column === "head" ? expenses.headId : expenses.donorId;
-  const rows = await db
-    .select({
-      id: idColumn,
-      total: sql<string>`coalesce(sum(${expenses.amountPaisa}), 0)::text`,
-    })
-    .from(expenses)
-    .groupBy(idColumn);
-  return new Map(rows.map((row) => [row.id, asMoney(row.total)]));
+export async function listHeadChoices() {
+  return db
+    .select({ id: heads.id, name: heads.name })
+    .from(heads)
+    .orderBy(asc(heads.sortOrder), asc(heads.name));
+}
+
+export async function listDonorChoices() {
+  return db.select({ id: donors.id, name: donors.name }).from(donors).orderBy(asc(donors.name));
 }
 
 export async function listHeads(): Promise<HeadRow[]> {
-  const [rows, spent] = await Promise.all([
-    db.select().from(heads).orderBy(asc(heads.sortOrder), asc(heads.name)),
-    spentBy("head"),
-  ]);
+  const rows = await db
+    .select({
+      id: heads.id,
+      name: heads.name,
+      notes: heads.notes,
+      budgetPaisa: heads.budgetPaisa,
+      sortOrder: heads.sortOrder,
+      spent: sql<string>`coalesce(sum(${expenses.amountPaisa}), 0)::text`,
+    })
+    .from(heads)
+    .leftJoin(expenses, eq(expenses.headId, heads.id))
+    .groupBy(heads.id)
+    .orderBy(asc(heads.sortOrder), asc(heads.name));
   return rows.map((row) => {
-    const spentPaisa = spent.get(row.id) ?? 0;
+    const spentPaisa = asMoney(row.spent);
     const position = budgetPosition(row.budgetPaisa, spentPaisa);
     return {
       id: row.id,
@@ -114,29 +122,36 @@ export async function listDonorTypes(): Promise<DonorTypeRow[]> {
 }
 
 export async function listDonors(typeId?: string): Promise<DonorRow[]> {
-  const [rows, spent] = await Promise.all([
-    db
-      .select({
-        id: donors.id,
-        name: donors.name,
-        donorTypeId: donors.donorTypeId,
-        donorTypeName: donorTypes.name,
-        phone: donors.phone,
-        email: donors.email,
-        notes: donors.notes,
-        pledgedPaisa: donors.pledgedPaisa,
-      })
-      .from(donors)
-      .innerJoin(donorTypes, eq(donors.donorTypeId, donorTypes.id))
-      .where(typeId ? eq(donors.donorTypeId, typeId) : undefined)
-      .orderBy(asc(donors.name)),
-    spentBy("donor"),
-  ]);
+  const rows = await db
+    .select({
+      id: donors.id,
+      name: donors.name,
+      donorTypeId: donors.donorTypeId,
+      donorTypeName: donorTypes.name,
+      phone: donors.phone,
+      email: donors.email,
+      notes: donors.notes,
+      pledgedPaisa: donors.pledgedPaisa,
+      spent: sql<string>`coalesce(sum(${expenses.amountPaisa}), 0)::text`,
+    })
+    .from(donors)
+    .innerJoin(donorTypes, eq(donors.donorTypeId, donorTypes.id))
+    .leftJoin(expenses, eq(expenses.donorId, donors.id))
+    .where(typeId ? eq(donors.donorTypeId, typeId) : undefined)
+    .groupBy(donors.id, donorTypes.name)
+    .orderBy(asc(donors.name));
   return rows.map((row) => {
-    const spentPaisa = spent.get(row.id) ?? 0;
+    const spentPaisa = asMoney(row.spent);
     const position = pledgePosition(row.pledgedPaisa, spentPaisa);
     return {
-      ...row,
+      id: row.id,
+      name: row.name,
+      donorTypeId: row.donorTypeId,
+      donorTypeName: row.donorTypeName,
+      phone: row.phone,
+      email: row.email,
+      notes: row.notes,
+      pledgedPaisa: row.pledgedPaisa,
       spentPaisa,
       remainingPaisa: position.remainingPaisa,
       over: position.over,
@@ -166,23 +181,25 @@ export async function listUsers(filters: { role?: string; active?: "active" | "i
 }
 
 export async function getDashboard(): Promise<DashboardData> {
-  const [headRows, donorRows, [money], [donorCount], [expenseCount]] = await Promise.all([
+  // Scalar subqueries so the totals still return when the ledger has no expenses.
+  const [headRows, [totals]] = await Promise.all([
     listHeads(),
-    listDonors(),
     db
       .select({
-        spent: sql<string>`coalesce(sum(${expenses.amountPaisa}), 0)::text`,
-        cleared: sql<string>`coalesce(sum(case when ${expenses.cleared} then ${expenses.amountPaisa} else 0 end), 0)::text`,
-        uncleared: sql<string>`coalesce(sum(case when not ${expenses.cleared} then ${expenses.amountPaisa} else 0 end), 0)::text`,
+        budget: sql<string>`coalesce((select sum(${heads.budgetPaisa}) from ${heads}), 0)::text`,
+        pledged: sql<string>`coalesce((select sum(${donors.pledgedPaisa}) from ${donors}), 0)::text`,
+        donorCount: sql<string>`(select count(*) from ${donors})::text`,
+        spent: sql<string>`coalesce((select sum(${expenses.amountPaisa}) from ${expenses}), 0)::text`,
+        cleared: sql<string>`coalesce((select sum(${expenses.amountPaisa}) from ${expenses} where ${expenses.cleared}), 0)::text`,
+        uncleared: sql<string>`coalesce((select sum(${expenses.amountPaisa}) from ${expenses} where not ${expenses.cleared}), 0)::text`,
+        expenseCount: sql<string>`(select count(*) from ${expenses})::text`,
       })
-      .from(expenses),
-    db.select({ count: sql<string>`count(*)::text` }).from(donors),
-    db.select({ count: sql<string>`count(*)::text` }).from(expenses),
+      .from(sql`(select 1) as dashboard_totals`),
   ]);
 
-  const budgetPaisa = headRows.reduce((sum, head) => sum + head.budgetPaisa, 0);
-  const pledgedPaisa = donorRows.reduce((sum, donor) => sum + donor.pledgedPaisa, 0);
-  const spentPaisa = asMoney(money?.spent);
+  const budgetPaisa = asMoney(totals?.budget);
+  const pledgedPaisa = asMoney(totals?.pledged);
+  const spentPaisa = asMoney(totals?.spent);
   const budget = budgetPosition(budgetPaisa, spentPaisa);
   const pledge = pledgePosition(pledgedPaisa, spentPaisa);
 
@@ -194,11 +211,11 @@ export async function getDashboard(): Promise<DashboardData> {
     pledgedPaisa,
     pledgeRemainingPaisa: pledge.remainingPaisa,
     pledgeOver: pledge.over,
-    clearedPaisa: asMoney(money?.cleared),
-    unclearedPaisa: asMoney(money?.uncleared),
+    clearedPaisa: asMoney(totals?.cleared),
+    unclearedPaisa: asMoney(totals?.uncleared),
     heads: headRows,
-    donorCount: asMoney(donorCount?.count),
-    expenseCount: asMoney(expenseCount?.count),
+    donorCount: asMoney(totals?.donorCount),
+    expenseCount: asMoney(totals?.expenseCount),
   };
 }
 

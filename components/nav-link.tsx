@@ -19,6 +19,7 @@ export function NavLink({
   return (
     <Link
       href={href}
+      prefetch={false}
       aria-current={active ? "page" : undefined}
       className={cn(
         "flex items-center gap-2 rounded-lg text-sm font-medium transition-colors",

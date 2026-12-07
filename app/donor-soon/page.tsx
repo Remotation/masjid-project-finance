@@ -19,7 +19,7 @@ export default async function DonorSoonPage() {
       <p className="mt-3 text-sm leading-6 text-muted-foreground">
         This username is reserved for a later view of your own pledge, the heads it funded, and the invoices. It does not open the committee books.
       </p>
-      <Link href="/account" className="mt-6 text-sm font-medium text-primary underline-offset-4 hover:underline">
+      <Link href="/account" prefetch={false} className="mt-6 text-sm font-medium text-primary underline-offset-4 hover:underline">
         Change password
       </Link>
     </main>

@@ -20,7 +20,7 @@ function linksFor(role: AppRole) {
 
 function Brand({ compact = false }: { compact?: boolean }) {
   return (
-    <Link href="/" className={compact ? "block shrink-0" : "block px-1"}>
+    <Link href="/" prefetch={false} className={compact ? "block shrink-0" : "block px-1"}>
       <Image
         src="/brand/qutbi-logo.png"
         alt="قطبي مسجد Project"
