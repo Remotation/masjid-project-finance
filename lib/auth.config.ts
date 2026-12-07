@@ -24,6 +24,10 @@ export const authConfig: NextAuthConfig = {
       if (
         pathname.startsWith("/login") ||
         pathname.startsWith("/api/auth") ||
+        pathname === "/icon" ||
+        pathname === "/apple-icon" ||
+        pathname.startsWith("/opengraph-image") ||
+        pathname.startsWith("/brand/") ||
         pathname.startsWith("/_next") ||
         pathname === "/favicon.ico" ||
         /\.(svg|png|ico|jpg|jpeg|webp)$/i.test(pathname)
