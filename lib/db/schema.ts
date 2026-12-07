@@ -97,6 +97,8 @@ export const expenses = pgTable("expenses", {
   invoiceName: text("invoice_name"),
   invoiceContentType: text("invoice_content_type"),
   cleared: boolean("cleared").notNull().default(false),
+  /** Stops a double-clicked save from inserting the expense twice. */
+  clientRequestId: text("client_request_id").unique(),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
     .defaultNow()
     .notNull(),

@@ -27,7 +27,7 @@ export function DataTools({
       </Button>
       {canImport ? (
         <Button variant="secondary" size="sm" asChild>
-          <Link href={`/import/${entity}`}>Import</Link>
+          <Link href={`/import/${entity}`} prefetch={false}>Import</Link>
         </Button>
       ) : null}
     </div>

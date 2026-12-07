@@ -6,20 +6,30 @@ import * as schema from "./schema";
 /**
  * Postgres pool. Adapted from Dubbl's lib/db/index.ts.
  * A single pool is reused across hot reloads in development.
+ *
+ * Stays on node-postgres rather than @neondatabase/serverless. The HTTP driver
+ * cannot run the import transaction, and the WebSocket pool does not connect
+ * to local Postgres. Vercel already uses the pooled Neon URL in sin1, next to
+ * the database. Navigation no longer looks the user up, which was the slow part.
  */
-const globalForPg = globalThis as unknown as { masjidPool?: pg.Pool };
+const globalForPg = globalThis as unknown as { masjidPool?: pg.Pool; masjidPoolUrl?: string };
 
 function getPool() {
-  if (!globalForPg.masjidPool) {
+  const connectionString = databaseUrl();
+  if (!globalForPg.masjidPool || globalForPg.masjidPoolUrl !== connectionString) {
+    const previous = globalForPg.masjidPool;
+    globalForPg.masjidPoolUrl = connectionString;
     globalForPg.masjidPool = new pg.Pool({
-      connectionString: databaseUrl(),
+      connectionString,
       max: 3,
-      idleTimeoutMillis: 20_000,
+      idleTimeoutMillis: 10_000,
       connectionTimeoutMillis: 10_000,
+      allowExitOnIdle: true,
     });
     globalForPg.masjidPool.on("error", (err) => {
       console.error("Unexpected pool client error:", err.message);
     });
+    if (previous) void previous.end().catch(() => undefined);
   }
   return globalForPg.masjidPool;
 }

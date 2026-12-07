@@ -12,16 +12,16 @@ interface BudgetProgressBarProps {
   budgeted: number;
   actual: number;
   label: string;
+  compact?: boolean;
 }
 
-export function BudgetProgressBar({ budgeted, actual, label }: BudgetProgressBarProps) {
+export function BudgetProgressBar({ budgeted, actual, label, compact = false }: BudgetProgressBarProps) {
   const over = actual > budgeted;
   const pct = budgeted > 0 ? Math.round((actual / budgeted) * 100) : actual > 0 ? 100 : 0;
 
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center justify-between gap-3 text-sm">
-        <span className="truncate font-medium">{label}</span>
+      <div className="flex items-center justify-end gap-3 text-sm">
         <span className={cn("tabular-nums text-xs", over ? "font-semibold text-red-700" : "text-muted-foreground")}>
           {pct}%
         </span>
@@ -42,11 +42,13 @@ export function BudgetProgressBar({ budgeted, actual, label }: BudgetProgressBar
           style={{ width: `${Math.min(pct, 100)}%` }}
         />
       </div>
-      <div className="flex justify-between gap-3 text-xs text-muted-foreground tabular-nums">
-        <span>Spent {formatPkrFromPaisa(actual)}</span>
-        <span>Budget {formatPkrFromPaisa(budgeted)}</span>
-      </div>
-      {over ? <p className="text-xs font-medium text-red-700">Over budget</p> : null}
+      {compact ? null : (
+        <div className="flex justify-between gap-3 text-xs text-muted-foreground tabular-nums">
+          <span>Spent {formatPkrFromPaisa(actual)}</span>
+          <span>Budget {formatPkrFromPaisa(budgeted)}</span>
+        </div>
+      )}
+      {over && !compact ? <p className="text-xs font-medium text-red-700">Over budget</p> : null}
     </div>
   );
 }

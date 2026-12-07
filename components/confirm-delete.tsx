@@ -1,7 +1,7 @@
 "use client";
 
+import { SubmitButton } from "@/components/submit-button";
 import { buttonVariants } from "@/components/ui/button";
-import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -38,9 +38,9 @@ export function ConfirmDelete({
         <DialogFooter>
           <form action={action}>
             <input type="hidden" name="id" value={id} />
-            <Button type="submit" variant="destructive">
+            <SubmitButton variant="destructive" pendingLabel="Deleting...">
               Delete
-            </Button>
+            </SubmitButton>
           </form>
         </DialogFooter>
       </DialogContent>

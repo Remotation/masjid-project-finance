@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
+import { canEnterExpenses } from "@/lib/access";
+import { getActiveUser } from "@/lib/auth";
 import { isUuid } from "@/lib/filters";
 import { getExpense } from "@/lib/queries";
 import { readInvoice } from "@/lib/storage";
@@ -8,8 +9,9 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
-  const session = await auth();
-  if (!session?.user) return new NextResponse("Unauthorized", { status: 401 });
+  const user = await getActiveUser();
+  if (!user) return new NextResponse("Unauthorized", { status: 401 });
+  if (!canEnterExpenses(user.role)) return new NextResponse("Forbidden", { status: 403 });
 
   const { id } = await context.params;
   if (!isUuid(id)) return new NextResponse("Not found", { status: 404 });

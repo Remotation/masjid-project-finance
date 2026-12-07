@@ -5,8 +5,9 @@ import { sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { canImport, isAppRole } from "@/lib/access";
-import { requireAdmin, requireUser } from "@/lib/auth";
+import { requireFreshAdmin, requireFreshUser } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { isUniqueViolation } from "@/lib/db/errors";
 import { donorTypes, donors, expenses, heads, users } from "@/lib/db/schema";
 import type { ImportChange, ImportContext, ImportPreviewRow } from "@/lib/import-validate";
 import { validateRecords } from "@/lib/import-validate";
@@ -143,7 +144,7 @@ export async function importFile(
   formData: FormData
 ): Promise<ImportFormState> {
   if (!isImportEntity(entity)) return { error: "That import is not available.", rows: initialRows };
-  const actor = entity === "expenses" ? await requireUser() : await requireAdmin();
+  const actor = entity === "expenses" ? await requireFreshUser() : await requireFreshAdmin();
   if (!canImport(actor.role, entity)) {
     return { error: "Only an admin can import that.", rows: initialRows };
   }
@@ -187,6 +188,12 @@ export async function importFile(
     });
   } catch (error) {
     console.error(error);
+    if (isUniqueViolation(error)) {
+      return {
+        error: "A duplicate name stopped the import. Nothing was saved.",
+        rows: preview.map(publish),
+      };
+    }
     return { error: "The import was rolled back because a row could not be saved.", rows: preview.map(publish) };
   }
 

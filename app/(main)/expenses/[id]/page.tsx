@@ -5,14 +5,14 @@ import { Card, CardContent } from "@/components/ui/card";
 import { updateExpense } from "@/lib/actions";
 import { isUuid } from "@/lib/filters";
 import { paisaToInput } from "@/lib/money";
-import { getExpense, listDonors, listHeads } from "@/lib/queries";
+import { getExpense, listDonorChoices, listHeadChoices } from "@/lib/queries";
 
 export const metadata = { title: "Edit expense" };
 
 export default async function EditExpensePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!isUuid(id)) notFound();
-  const [expense, heads, donors] = await Promise.all([getExpense(id), listHeads(), listDonors()]);
+  const [expense, heads, donors] = await Promise.all([getExpense(id), listHeadChoices(), listDonorChoices()]);
   if (!expense) notFound();
   const action = updateExpense.bind(null, expense.id);
 

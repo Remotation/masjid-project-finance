@@ -4,8 +4,9 @@ import bcrypt from "bcryptjs";
 import { eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireActiveUser, requireAdmin } from "@/lib/auth";
+import { requireActiveUser, requireFreshAdmin, signOut } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { isUniqueViolation } from "@/lib/db/errors";
 import { users } from "@/lib/db/schema";
 import { isUuid } from "@/lib/filters";
 import { validateNewPassword, validatePasswordChange } from "@/lib/passwords";
@@ -39,7 +40,15 @@ function optionalEmail(value: string): { email: string | null } | { error: strin
 
 export async function changePassword(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const current = await requireActiveUser();
-  const [row] = await db.select({ passwordHash: users.passwordHash }).from(users).where(eq(users.id, current.id)).limit(1);
+  const [row] = await db
+    .select({ passwordHash: users.passwordHash, active: users.active })
+    .from(users)
+    .where(eq(users.id, current.id))
+    .limit(1);
+  if (!row?.active) {
+    await signOut({ redirectTo: "/login" });
+    redirect("/login");
+  }
   const currentPassword = text(formData, "currentPassword");
   const next = text(formData, "newPassword");
   const confirm = text(formData, "confirmPassword");
@@ -60,7 +69,7 @@ export async function changePassword(_prev: ActionState, formData: FormData): Pr
 }
 
 export async function createUser(formData: FormData) {
-  await requireAdmin();
+  await requireFreshAdmin();
   const name = text(formData, "name");
   const username = normalizeUsername(text(formData, "username"));
   const email = optionalEmail(text(formData, "email"));
@@ -82,15 +91,16 @@ export async function createUser(formData: FormData) {
       role,
       active: true,
     });
-  } catch {
-    redirectUsers("That username or email is already in use.");
+  } catch (error) {
+    if (isUniqueViolation(error)) redirectUsers("That username or email is already in use.");
+    throw error;
   }
   revalidatePath("/users");
   redirect("/users?saved=user");
 }
 
 export async function updateUser(formData: FormData) {
-  const actor = await requireAdmin();
+  const actor = await requireFreshAdmin();
   const id = text(formData, "id");
   if (!isUuid(id)) redirectUsers("That account was not found.");
   const [existing] = await db.select().from(users).where(eq(users.id, id)).limit(1);
@@ -129,8 +139,9 @@ export async function updateUser(formData: FormData) {
         updatedAt: new Date(),
       })
       .where(eq(users.id, id));
-  } catch {
-    redirectUsers("That username or email is already in use.");
+  } catch (error) {
+    if (isUniqueViolation(error)) redirectUsers("That username or email is already in use.");
+    throw error;
   }
   revalidatePath("/users");
   redirect(password ? "/users?saved=password" : "/users?saved=user");

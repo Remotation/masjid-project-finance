@@ -30,7 +30,7 @@ export default async function DashboardPage({
         lede="Budgets, pledges, and spending for the renovation. Every amount is in Pakistani rupees."
         action={
           <Button asChild>
-            <Link href="/expenses/new">Add expense</Link>
+            <Link href="/expenses/new" prefetch={false}>Add expense</Link>
           </Button>
         }
       />
@@ -70,8 +70,8 @@ export default async function DashboardPage({
       <section className="mt-8">
         <div className="mb-3 flex items-end justify-between gap-3">
           <h2 className="font-display text-2xl">Heads</h2>
-          <Link href="/heads" className="text-sm font-medium text-primary underline-offset-4 hover:underline">
-            Edit budgets
+          <Link href="/heads" prefetch={false} className="text-sm font-medium text-primary underline-offset-4 hover:underline">
+            All heads
           </Link>
         </div>
         <div className="grid gap-3 lg:grid-cols-2">
