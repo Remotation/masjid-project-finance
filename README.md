@@ -24,7 +24,7 @@ What stayed from Dubbl: the Next.js 16 app shell, the edge-safe Auth.js credenti
 
 What was removed: payroll, inventory, CRM, tax, invoicing, banking, projects, billing, multi-organization tenancy, OAuth, background jobs, and the docs site. The general ledger is replaced by three books the committee actually keeps: **heads**, **donors**, and **expenses**.
 
-The database layer is **Drizzle**, which is Dubbl's ORM (the same role as Prisma). Point `DATABASE_URL` at Neon, Supabase Postgres, or any other hosted Postgres.
+The database layer is **Drizzle**, which is Dubbl's ORM (the same role as Prisma). Point a pooled Postgres URL at Neon, Supabase, or any other host. The app reads the first non-empty value of `DATABASE_URL`, `MPF_DATABASE_URL`, `MPF_POSTGRES_URL`, or `POSTGRES_URL`. Unpooled URLs are ignored.
 
 ## What the committee can do
 
@@ -65,6 +65,8 @@ Then set:
 
 ```bash
 DATABASE_URL="postgresql://masjid:YOUR_PASSWORD@localhost:5432/masjid_finance"
+# On Vercel with the Neon integration, MPF_DATABASE_URL or MPF_POSTGRES_URL
+# is enough. POSTGRES_URL is also accepted. Do not use an unpooled URL.
 ```
 
 Invoice uploads use the local disk (`LOCAL_UPLOAD_DIR`, default `./data/invoices`) until Blob or S3 credentials are set. That directory is gitignored.
@@ -88,7 +90,10 @@ Every variable is listed in [`.env.example`](.env.example).
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `DATABASE_URL` | Yes | Postgres connection string. On Neon or Supabase, use the **pooled** URL. |
+| `DATABASE_URL` | One pooled URL | Preferred Postgres connection string. Pooled Neon or Supabase URL. |
+| `MPF_DATABASE_URL` | One pooled URL | Fallback. Injected by the Vercel Neon integration for this project. |
+| `MPF_POSTGRES_URL` | One pooled URL | Fallback. Also injected by that Neon integration. |
+| `POSTGRES_URL` | One pooled URL | Fallback pooled URL. `*_UNPOOLED` names are ignored. |
 | `AUTH_SECRET` | Yes | Random secret for the session cookie. `openssl rand -base64 32` |
 | `ADMIN_USERNAME` | Yes, for seed | Login name. Use `hussainbotad` for this committee. |
 | `ADMIN_PASSWORD` | Yes, for seed | At least 8 characters. Used only when that username does not exist yet. Never commit it. |
@@ -107,7 +112,7 @@ Storage order: Vercel Blob, then S3, then local disk. On Vercel, local disk is r
 ## Deploy on Vercel
 
 1. Push this repository and import it in Vercel (Framework preset: Next.js).
-2. Create a Postgres database (Neon and Supabase both work) and copy the pooled connection string into `DATABASE_URL`.
+2. Create a Postgres database (Neon and Supabase both work). The Vercel Neon integration injects the pooled URL as `MPF_DATABASE_URL` and `MPF_POSTGRES_URL`, which the app already reads. You can also set `DATABASE_URL` or `POSTGRES_URL`. Use the pooled URL, not an unpooled one.
 3. Create a Blob store (Vercel → Storage → Blob) and connect it so `BLOB_READ_WRITE_TOKEN` is available. Alternatively set the `S3_*` variables for Supabase Storage or another S3-compatible bucket.
 4. Set `AUTH_SECRET`, `ADMIN_USERNAME` (`hussainbotad`), `ADMIN_PASSWORD` (at least 8 characters), and optionally `ADMIN_NAME`. Do not put the password in git.
 5. Override the build command so the schema and seed run before Next.js builds:
@@ -116,7 +121,7 @@ Storage order: Vercel Blob, then S3, then local disk. On Vercel, local disk is r
    npm run db:setup && next build
    ```
 
-   `db:setup` is idempotent. Later builds will not reset budgets or the admin password.
+   `db:setup` is idempotent. Later builds will not reset budgets or the admin password. On Vercel there is no `.env` file; the script uses the variables the platform already injected (`MPF_DATABASE_URL` or `MPF_POSTGRES_URL` from Neon).
 6. Deploy. The production URL's `/login` page is the committee sign-in.
 
 Vercel functions need the Node.js runtime (the default for these routes). Invoice uploads through server actions are limited to about 4.5 MB on the Vercel request body even though the app allows 8 MB locally. Larger invoices should be compressed, or uploaded through Blob's client upload if you extend storage later.

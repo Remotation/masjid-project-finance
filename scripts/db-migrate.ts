@@ -1,9 +1,14 @@
 import { readdirSync, readFileSync } from "node:fs";
 import pg from "pg";
+import { databaseUrl, loadEnvFile } from "../lib/database-url";
 
-const url = process.env.DATABASE_URL;
+loadEnvFile();
+
+const url = databaseUrl();
 if (!url) {
-  console.error("DATABASE_URL is required. Copy .env.example to .env and set it.");
+  console.error(
+    "A pooled Postgres URL is required. Set DATABASE_URL, or MPF_DATABASE_URL / MPF_POSTGRES_URL (Neon on Vercel), or POSTGRES_URL."
+  );
   process.exit(1);
 }
 
