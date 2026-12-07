@@ -26,6 +26,15 @@ export function canEnterExpenses(role: AppRole): boolean {
   return role === "admin" || role === "user";
 }
 
+/**
+ * Head-wise and donor-wise reports. Read-only.
+ * Data-entry users already see heads, donors, and expenses, so they see the
+ * same figures here. The reserved donor login does not.
+ */
+export function canViewReports(role: AppRole): boolean {
+  return role === "admin" || role === "user";
+}
+
 export type ImportEntity = "heads" | "donors" | "expenses" | "users";
 
 export function canImport(role: AppRole, entity: ImportEntity): boolean {

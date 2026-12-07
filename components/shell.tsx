@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { HandCoins, Landmark, LayoutDashboard, Receipt, Users } from "lucide-react";
+import { BarChart3, HandCoins, Landmark, LayoutDashboard, Receipt, Users } from "lucide-react";
 import { NavLink } from "@/components/nav-link";
 import { SignOutButton } from "@/components/sign-out-button";
 import type { AppRole } from "@/lib/access";
@@ -12,6 +12,7 @@ function linksFor(role: AppRole) {
     { href: "/heads", label: "Heads", icon: Landmark },
     { href: "/donors", label: "Donors", icon: HandCoins },
     { href: "/expenses", label: "Expenses", icon: Receipt },
+    { href: "/reports", label: "Reports", icon: BarChart3 },
   ];
   if (role === "admin") links.push({ href: "/users", label: "Users", icon: Users });
   if (role === "donor") return [];
@@ -52,7 +53,7 @@ export function Shell({
       >
         Skip to accounts
       </a>
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-sidebar-border bg-sidebar md:flex">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-sidebar-border bg-sidebar print:hidden md:flex">
         <div className="border-b border-sidebar-border px-4 py-4">
           <Brand />
         </div>
@@ -72,8 +73,8 @@ export function Shell({
         </div>
       </aside>
 
-      <div className="md:pl-64">
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-border bg-content-bg/95 px-4 py-2 backdrop-blur md:hidden">
+      <div className="print:pl-0 md:pl-64">
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-border bg-content-bg/95 px-4 py-2 backdrop-blur print:hidden md:hidden">
           <Brand compact />
           <div className="min-w-0 text-right">
             <p className="truncate text-[11px] text-muted-foreground">
@@ -94,7 +95,7 @@ export function Shell({
 
       {links.length > 0 ? (
         <nav
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-1 pt-1 backdrop-blur md:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-1 pt-1 backdrop-blur print:hidden md:hidden"
           style={{ paddingBottom: "max(0.4rem, env(safe-area-inset-bottom))" }}
           aria-label="Accounts"
         >
