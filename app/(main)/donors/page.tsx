@@ -9,9 +9,12 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { DataTools } from "@/components/data-tools";
 import { createDonor, deleteDonor, updateDonor } from "@/lib/actions";
+import { requireUser } from "@/lib/auth";
+import { isUuid } from "@/lib/filters";
 import { paisaToInput } from "@/lib/money";
-import { listDonors } from "@/lib/queries";
+import { listDonorTypes, listDonors } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Donors" };
@@ -21,8 +24,12 @@ export default async function DonorsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const user = await requireUser();
+  const admin = user.role === "admin";
   const params = await searchParams;
-  const donors = await listDonors();
+  const typeId = one(params.type);
+  const selectedType = typeId && isUuid(typeId) ? typeId : undefined;
+  const [donors, types] = await Promise.all([listDonors(selectedType), listDonorTypes()]);
 
   return (
     <div>
@@ -31,9 +38,31 @@ export default async function DonorsPage({
         title="Donors"
         lede="A pledge is the amount a donor promises. Used is every expense funded by that donor, cleared or not. Remaining is the pledge minus used."
       />
-      <Flash saved={one(params.saved)} error={one(params.error)} />
+      <Flash saved={one(params.saved)} error={one(params.error)} count={one(params.count)} />
+      <DataTools entity="donors" query={selectedType ? `type=${selectedType}` : ""} canImport={admin} />
+      <form method="get" className="mb-4 flex flex-wrap items-end gap-3">
+        <label className="grid gap-1 text-sm">
+          <span className="font-medium">Donor type</span>
+          <select name="type" defaultValue={selectedType ?? ""} className="field min-w-52">
+            <option value="">All types</option>
+            {types.map((type) => (
+              <option key={type.id} value={type.id}>
+                {type.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Button type="submit" variant="secondary">
+          Filter
+        </Button>
+      </form>
+      {!admin ? (
+        <p className="mb-4 rounded-lg border border-border bg-card px-3 py-2 text-sm text-muted-foreground">
+          You can view pledges and choose a donor when you record an expense. Only an admin can add or edit donors.
+        </p>
+      ) : null}
 
-      <Card className="mb-6">
+      {admin ? <Card className="mb-6">
         <CardHeader>
           <CardTitle>Add a donor</CardTitle>
         </CardHeader>
@@ -45,6 +74,19 @@ export default async function DonorsPage({
                 <Input id="donor-name" name="name" required maxLength={120} className="h-11" />
               </div>
               <AmountField id="donor-pledged" name="pledged" label="Pledged amount (PKR)" defaultValue="0" />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="donor-type">Donor type</Label>
+              <select id="donor-type" name="donorTypeId" required defaultValue="" className="field">
+                <option value="" disabled>
+                  Select a type
+                </option>
+                {types.map((type) => (
+                  <option key={type.id} value={type.id}>
+                    {type.name}
+                  </option>
+                ))}
+              </select>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="grid gap-2">
@@ -65,7 +107,7 @@ export default async function DonorsPage({
             </div>
           </form>
         </CardContent>
-      </Card>
+      </Card> : null}
 
       {donors.length === 0 ? (
         <p className="text-sm text-muted-foreground">No donors yet. Add the first pledge above.</p>
@@ -77,6 +119,7 @@ export default async function DonorsPage({
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <CardTitle>{donor.name}</CardTitle>
+                    <p className="mt-1 text-sm font-medium text-primary">{donor.donorTypeName}</p>
                     <p className="mt-1 text-sm text-muted-foreground">
                       {[donor.phone, donor.email].filter(Boolean).join(" · ") || "No contact details"}
                     </p>
@@ -104,7 +147,7 @@ export default async function DonorsPage({
                   </div>
                 </dl>
               </CardHeader>
-              <CardContent className="border-t border-border pt-4">
+              {admin ? <CardContent className="border-t border-border pt-4">
                 <details>
                   <summary className="cursor-pointer text-sm font-medium text-primary">Edit donor</summary>
                   <form action={updateDonor} className="mt-4 grid gap-4">
@@ -120,6 +163,16 @@ export default async function DonorsPage({
                         label="Pledged amount (PKR)"
                         defaultValue={paisaToInput(donor.pledgedPaisa)}
                       />
+                    </div>
+                    <div className="grid gap-2">
+                      <Label htmlFor={`type-${donor.id}`}>Donor type</Label>
+                      <select id={`type-${donor.id}`} name="donorTypeId" required defaultValue={donor.donorTypeId} className="field">
+                        {types.map((type) => (
+                          <option key={type.id} value={type.id}>
+                            {type.name}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                     <div className="grid gap-4 sm:grid-cols-2">
                       <div className="grid gap-2">
@@ -148,7 +201,7 @@ export default async function DonorsPage({
                     />
                   </div>
                 </details>
-              </CardContent>
+              </CardContent> : null}
             </Card>
           ))}
         </div>

@@ -5,9 +5,9 @@ import { AuthError } from "next-auth";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { requireUser, signIn } from "@/lib/auth";
+import { requireAdmin, requireUser, signIn } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { donors, expenses, heads } from "@/lib/db/schema";
+import { donorTypes, donors, expenses, heads } from "@/lib/db/schema";
 import { isUuid } from "@/lib/filters";
 import { isIsoDate } from "@/lib/dates";
 import { parseRupeesToPaisa } from "@/lib/money";
@@ -51,7 +51,7 @@ function isUnique(error: unknown): boolean {
 export async function login(_prev: ActionState, formData: FormData): Promise<ActionState> {
   try {
     await signIn("credentials", {
-      email: text(formData, "email").toLowerCase(),
+      username: text(formData, "username"),
       password: text(formData, "password"),
       redirectTo: "/",
     });
@@ -82,7 +82,7 @@ async function nameTaken(name: string, exceptId?: string) {
 }
 
 export async function createHead(formData: FormData) {
-  await requireUser();
+  await requireAdmin();
   const parsed = headSchema.safeParse({ name: text(formData, "name") });
   if (!parsed.success) redirect(`/heads?error=${encodeURIComponent(parsed.error.issues[0]?.message ?? "Check the form.")}`);
   const amount = parseRupeesToPaisa(text(formData, "budget"), { allowZero: true });
@@ -109,7 +109,7 @@ export async function createHead(formData: FormData) {
 }
 
 export async function updateHead(formData: FormData) {
-  await requireUser();
+  await requireAdmin();
   const id = text(formData, "id");
   if (!isUuid(id)) redirect("/heads?error=" + encodeURIComponent("That head was not found."));
   const parsed = headSchema.safeParse({ name: text(formData, "name") });
@@ -131,7 +131,7 @@ export async function updateHead(formData: FormData) {
 }
 
 export async function deleteHead(formData: FormData) {
-  await requireUser();
+  await requireAdmin();
   const id = text(formData, "id");
   if (!isUuid(id)) redirect("/heads?error=" + encodeURIComponent("That head was not found."));
   const [countRow] = await db
@@ -166,16 +166,25 @@ function donorFields(formData: FormData) {
   });
 }
 
+async function donorTypeOrRedirect(id: string) {
+  if (!isUuid(id)) redirect("/donors?error=" + encodeURIComponent("Choose a donor type."));
+  const [row] = await db.select({ id: donorTypes.id }).from(donorTypes).where(eq(donorTypes.id, id)).limit(1);
+  if (!row) redirect("/donors?error=" + encodeURIComponent("Choose a donor type."));
+  return row.id;
+}
+
 export async function createDonor(formData: FormData) {
-  await requireUser();
+  await requireAdmin();
   const parsed = donorFields(formData);
   if (!parsed.success) {
     redirect(`/donors?error=${encodeURIComponent(parsed.error.issues[0]?.message ?? "Check the form.")}`);
   }
   const amount = parseRupeesToPaisa(text(formData, "pledged"), { allowZero: true });
   if (!amount.ok) redirect(`/donors?error=${encodeURIComponent(amount.error)}`);
+  const donorTypeId = await donorTypeOrRedirect(text(formData, "donorTypeId"));
   await db.insert(donors).values({
     name: parsed.data.name,
+    donorTypeId,
     phone: parsed.data.phone || null,
     email: parsed.data.email || null,
     notes: parsed.data.notes || null,
@@ -187,7 +196,7 @@ export async function createDonor(formData: FormData) {
 }
 
 export async function updateDonor(formData: FormData) {
-  await requireUser();
+  await requireAdmin();
   const id = text(formData, "id");
   if (!isUuid(id)) redirect("/donors?error=" + encodeURIComponent("That donor was not found."));
   const parsed = donorFields(formData);
@@ -196,10 +205,12 @@ export async function updateDonor(formData: FormData) {
   }
   const amount = parseRupeesToPaisa(text(formData, "pledged"), { allowZero: true });
   if (!amount.ok) redirect(`/donors?error=${encodeURIComponent(amount.error)}`);
+  const donorTypeId = await donorTypeOrRedirect(text(formData, "donorTypeId"));
   const updated = await db
     .update(donors)
     .set({
       name: parsed.data.name,
+      donorTypeId,
       phone: parsed.data.phone || null,
       email: parsed.data.email || null,
       notes: parsed.data.notes || null,
@@ -215,7 +226,7 @@ export async function updateDonor(formData: FormData) {
 }
 
 export async function deleteDonor(formData: FormData) {
-  await requireUser();
+  await requireAdmin();
   const id = text(formData, "id");
   if (!isUuid(id)) redirect("/donors?error=" + encodeURIComponent("That donor was not found."));
   const [countRow] = await db

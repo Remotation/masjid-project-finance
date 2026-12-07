@@ -19,12 +19,20 @@ export function LoginForm() {
         </p>
       ) : null}
       <div className="grid gap-2">
-        <Label htmlFor="email">Email</Label>
-        <Input id="email" name="email" type="email" autoComplete="username" required className="h-11" />
+        <Label htmlFor="username">Username</Label>
+        <Input id="username" name="username" autoComplete="username" required className="h-11" />
       </div>
       <div className="grid gap-2">
         <Label htmlFor="password">Password</Label>
-        <Input id="password" name="password" type="password" autoComplete="current-password" required minLength={8} className="h-11" />
+        <Input
+          id="password"
+          name="password"
+          type="password"
+          autoComplete="current-password"
+          required
+          minLength={8}
+          className="h-11"
+        />
       </div>
       <Button type="submit" className="h-11" loading={pending} loadingText="Signing in...">
         Sign in

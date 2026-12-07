@@ -10,17 +10,33 @@ import {
 } from "drizzle-orm/pg-core";
 
 /**
- * Committee login. Dubbl's user table also backed OAuth, 2FA, and org
- * membership; this app keeps email and password only.
+ * Committee login. There is no public registration.
+ * `role` includes `donor` so a later donor portal can link `donorId`
+ * without a migration. Email is optional; people sign in with `username`.
  */
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
-  email: text("email").notNull().unique(),
+  username: text("username").notNull().unique(),
+  email: text("email").unique(),
   passwordHash: text("password_hash").notNull(),
+  role: text("role").notNull().default("user"),
+  active: boolean("active").notNull().default(true),
+  /** Set when a future donor login should see only this donor's pledge. */
+  donorId: uuid("donor_id"),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
     .defaultNow()
     .notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+    .defaultNow()
+    .notNull(),
+});
+
+/** Lookup of donor types. More rows can be added without a schema change. */
+export const donorTypes = pgTable("donor_types", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull().unique(),
+  sortOrder: integer("sort_order").notNull().default(0),
 });
 
 /**
@@ -45,6 +61,9 @@ export const heads = pgTable("heads", {
 export const donors = pgTable("donors", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
+  donorTypeId: uuid("donor_type_id")
+    .notNull()
+    .references(() => donorTypes.id),
   phone: text("phone"),
   email: text("email"),
   notes: text("notes"),

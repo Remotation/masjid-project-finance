@@ -1,14 +1,21 @@
-import { HandCoins, Landmark, LayoutDashboard, Receipt } from "lucide-react";
+import { HandCoins, Landmark, LayoutDashboard, Receipt, Users } from "lucide-react";
 import { NavLink } from "@/components/nav-link";
 import { SignOutButton } from "@/components/sign-out-button";
+import type { AppRole } from "@/lib/access";
+import { roleLabel } from "@/lib/access";
 import { APP_NAME, ORG_NAME } from "@/lib/constants";
 
-const links = [
-  { href: "/", label: "Overview", icon: LayoutDashboard },
-  { href: "/heads", label: "Heads", icon: Landmark },
-  { href: "/donors", label: "Donors", icon: HandCoins },
-  { href: "/expenses", label: "Expenses", icon: Receipt },
-];
+function linksFor(role: AppRole) {
+  const links = [
+    { href: "/", label: "Overview", icon: LayoutDashboard },
+    { href: "/heads", label: "Heads", icon: Landmark },
+    { href: "/donors", label: "Donors", icon: HandCoins },
+    { href: "/expenses", label: "Expenses", icon: Receipt },
+  ];
+  if (role === "admin") links.push({ href: "/users", label: "Users", icon: Users });
+  if (role === "donor") return [];
+  return links;
+}
 
 function Brand() {
   return (
@@ -19,7 +26,17 @@ function Brand() {
   );
 }
 
-export function Shell({ children }: { children: React.ReactNode }) {
+export function Shell({
+  role,
+  username,
+  children,
+}: {
+  role: AppRole;
+  username: string;
+  children: React.ReactNode;
+}) {
+  const links = linksFor(role);
+
   return (
     <div className="min-h-dvh">
       <a
@@ -41,37 +58,49 @@ export function Shell({ children }: { children: React.ReactNode }) {
           ))}
         </nav>
         <div className="border-t border-sidebar-border p-3">
+          <p className="px-3 text-sm font-medium">{username}</p>
+          <p className="px-3 pb-2 text-xs text-muted-foreground">{roleLabel(role)}</p>
+          <NavLink href="/account">My account</NavLink>
           <SignOutButton className="w-full justify-start" />
         </div>
       </aside>
 
       <div className="md:pl-64">
-        <header className="sticky top-0 z-20 flex items-center justify-between border-b border-border bg-content-bg/95 px-4 py-3 backdrop-blur md:hidden">
+        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-border bg-content-bg/95 px-4 py-3 backdrop-blur md:hidden">
           <div>
             <p className="font-display text-lg leading-none text-primary">{APP_NAME}</p>
-            <p className="mt-1 text-[11px] text-muted-foreground">{ORG_NAME}</p>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+              {username} · {roleLabel(role)}
+            </p>
           </div>
-          <SignOutButton />
+          <div className="flex items-center gap-1">
+            <a href="/account" className="rounded-md px-2 py-1 text-sm font-medium text-primary">
+              Account
+            </a>
+            <SignOutButton />
+          </div>
         </header>
         <main id="main" className="mx-auto w-full max-w-6xl px-4 py-6 pb-28 sm:px-6 md:py-8 md:pb-10">
           {children}
         </main>
       </div>
 
-      <nav
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-2 pt-1 backdrop-blur md:hidden"
-        style={{ paddingBottom: "max(0.4rem, env(safe-area-inset-bottom))" }}
-        aria-label="Accounts"
-      >
-        <div className="grid grid-cols-4">
-          {links.map((link) => (
-            <NavLink key={link.href} href={link.href} compact>
-              <link.icon className="size-4" aria-hidden />
-              {link.label}
-            </NavLink>
-          ))}
-        </div>
-      </nav>
+      {links.length > 0 ? (
+        <nav
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-1 pt-1 backdrop-blur md:hidden"
+          style={{ paddingBottom: "max(0.4rem, env(safe-area-inset-bottom))" }}
+          aria-label="Accounts"
+        >
+          <div className="grid" style={{ gridTemplateColumns: `repeat(${links.length}, minmax(0, 1fr))` }}>
+            {links.map((link) => (
+              <NavLink key={link.href} href={link.href} compact>
+                <link.icon className="size-4" aria-hidden />
+                {link.label}
+              </NavLink>
+            ))}
+          </div>
+        </nav>
+      ) : null}
     </div>
   );
 }

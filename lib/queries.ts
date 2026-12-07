@@ -1,6 +1,8 @@
 import { and, asc, desc, eq, gte, lte, sql } from "drizzle-orm";
+import type { AppRole } from "@/lib/access";
+import { isAppRole } from "@/lib/access";
 import { db } from "@/lib/db";
-import { donors, expenses, heads } from "@/lib/db/schema";
+import { donorTypes, donors, expenses, heads, users } from "@/lib/db/schema";
 import { asMoney, budgetPosition, pledgePosition } from "@/lib/finance";
 import type { ExpenseFilters } from "@/lib/filters";
 
@@ -15,9 +17,13 @@ export type HeadRow = {
   over: boolean;
 };
 
+export type DonorTypeRow = { id: string; name: string };
+
 export type DonorRow = {
   id: string;
   name: string;
+  donorTypeId: string;
+  donorTypeName: string;
   phone: string | null;
   email: string | null;
   notes: string | null;
@@ -27,12 +33,23 @@ export type DonorRow = {
   over: boolean;
 };
 
+export type UserRow = {
+  id: string;
+  name: string;
+  username: string;
+  email: string | null;
+  role: AppRole;
+  active: boolean;
+  donorId: string | null;
+};
+
 export type ExpenseListRow = {
   id: string;
   headId: string;
   donorId: string;
   headName: string;
   donorName: string;
+  donorTypeName: string;
   amountPaisa: number;
   expenseDate: string;
   description: string;
@@ -89,26 +106,63 @@ export async function listHeads(): Promise<HeadRow[]> {
   });
 }
 
-export async function listDonors(): Promise<DonorRow[]> {
+export async function listDonorTypes(): Promise<DonorTypeRow[]> {
+  return db
+    .select({ id: donorTypes.id, name: donorTypes.name })
+    .from(donorTypes)
+    .orderBy(asc(donorTypes.sortOrder), asc(donorTypes.name));
+}
+
+export async function listDonors(typeId?: string): Promise<DonorRow[]> {
   const [rows, spent] = await Promise.all([
-    db.select().from(donors).orderBy(asc(donors.name)),
+    db
+      .select({
+        id: donors.id,
+        name: donors.name,
+        donorTypeId: donors.donorTypeId,
+        donorTypeName: donorTypes.name,
+        phone: donors.phone,
+        email: donors.email,
+        notes: donors.notes,
+        pledgedPaisa: donors.pledgedPaisa,
+      })
+      .from(donors)
+      .innerJoin(donorTypes, eq(donors.donorTypeId, donorTypes.id))
+      .where(typeId ? eq(donors.donorTypeId, typeId) : undefined)
+      .orderBy(asc(donors.name)),
     spentBy("donor"),
   ]);
   return rows.map((row) => {
     const spentPaisa = spent.get(row.id) ?? 0;
     const position = pledgePosition(row.pledgedPaisa, spentPaisa);
     return {
-      id: row.id,
-      name: row.name,
-      phone: row.phone,
-      email: row.email,
-      notes: row.notes,
-      pledgedPaisa: row.pledgedPaisa,
+      ...row,
       spentPaisa,
       remainingPaisa: position.remainingPaisa,
       over: position.over,
     };
   });
+}
+
+export async function listUsers(filters: { role?: string; active?: "active" | "inactive" } = {}): Promise<UserRow[]> {
+  const conditions = [];
+  if (filters.role && isAppRole(filters.role)) conditions.push(eq(users.role, filters.role));
+  if (filters.active === "active") conditions.push(eq(users.active, true));
+  if (filters.active === "inactive") conditions.push(eq(users.active, false));
+  const rows = await db
+    .select({
+      id: users.id,
+      name: users.name,
+      username: users.username,
+      email: users.email,
+      role: users.role,
+      active: users.active,
+      donorId: users.donorId,
+    })
+    .from(users)
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
+    .orderBy(asc(users.username));
+  return rows.flatMap((row) => (isAppRole(row.role) ? [{ ...row, role: row.role }] : []));
 }
 
 export async function getDashboard(): Promise<DashboardData> {
@@ -165,6 +219,7 @@ const expenseSelection = {
   donorId: expenses.donorId,
   headName: heads.name,
   donorName: donors.name,
+  donorTypeName: donorTypes.name,
   amountPaisa: expenses.amountPaisa,
   expenseDate: expenses.expenseDate,
   description: expenses.description,
@@ -179,6 +234,7 @@ export async function listExpenses(filters: ExpenseFilters): Promise<ExpenseList
     .from(expenses)
     .innerJoin(heads, eq(expenses.headId, heads.id))
     .innerJoin(donors, eq(expenses.donorId, donors.id))
+    .innerJoin(donorTypes, eq(donors.donorTypeId, donorTypes.id))
     .where(expenseWhere(filters))
     .orderBy(desc(expenses.expenseDate), desc(expenses.createdAt));
 }
@@ -193,6 +249,7 @@ export async function getExpense(id: string) {
     .from(expenses)
     .innerJoin(heads, eq(expenses.headId, heads.id))
     .innerJoin(donors, eq(expenses.donorId, donors.id))
+    .innerJoin(donorTypes, eq(donors.donorTypeId, donorTypes.id))
     .where(eq(expenses.id, id))
     .limit(1);
   return row ?? null;

@@ -9,7 +9,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DataTools } from "@/components/data-tools";
 import { createHead, deleteHead, updateHead } from "@/lib/actions";
+import { requireUser } from "@/lib/auth";
 import { paisaToInput } from "@/lib/money";
 import { listHeads } from "@/lib/queries";
 import { cn } from "@/lib/utils";
@@ -21,6 +23,8 @@ export default async function HeadsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const user = await requireUser();
+  const admin = user.role === "admin";
   const params = await searchParams;
   const saved = one(params.saved);
   const error = one(params.error);
@@ -33,9 +37,15 @@ export default async function HeadsPage({
         title="Heads"
         lede="Each head has an assigned budget. Spending is the sum of expenses booked to that head. Remaining is the budget minus those expenses."
       />
-      <Flash saved={saved} error={error} />
+      <Flash saved={saved} error={error} count={one(params.count)} />
+      <DataTools entity="heads" canImport={admin} />
+      {!admin ? (
+        <p className="mb-4 rounded-lg border border-border bg-card px-3 py-2 text-sm text-muted-foreground">
+          You can view heads and record expenses against them. Only an admin can add heads or change budgets.
+        </p>
+      ) : null}
 
-      <Card className="mb-6">
+      {admin ? <Card className="mb-6">
         <CardHeader>
           <CardTitle>Add a head</CardTitle>
         </CardHeader>
@@ -51,7 +61,7 @@ export default async function HeadsPage({
             </Button>
           </form>
         </CardContent>
-      </Card>
+      </Card> : null}
 
       <div className="grid gap-4">
         {heads.map((head) => (
@@ -66,7 +76,7 @@ export default async function HeadsPage({
                 Spent <Money paisa={head.spentPaisa} /> · Remaining <Money paisa={head.remainingPaisa} withShort />
               </p>
             </CardHeader>
-            <CardContent className="grid gap-4 border-t border-border pt-4">
+            {admin ? <CardContent className="grid gap-4 border-t border-border pt-4">
               <form action={updateHead} className="grid gap-4 sm:grid-cols-[1fr_14rem_auto] sm:items-end">
                 <input type="hidden" name="id" value={head.id} />
                 <div className="grid gap-2">
@@ -91,7 +101,7 @@ export default async function HeadsPage({
                   description="You can delete a head only when it has no expenses."
                 />
               </div>
-            </CardContent>
+            </CardContent> : null}
           </Card>
         ))}
       </div>

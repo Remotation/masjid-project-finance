@@ -29,11 +29,12 @@ The database layer is **Drizzle**, which is Dubbl's ORM (the same role as Prisma
 ## What the committee can do
 
 - **Heads** — Masjid, Masjid Extension, Jamaat Khana, Complex, Smart Kitchen, and Offices are seeded. Masjid starts at Rs 2 crore and Jamaat Khana at Rs 3 crore; those figures are placeholders and can be edited. Other heads start at zero. Add or rename heads at any time.
-- **Donors** — name, phone, email, notes, and a pledged amount. Each donor shows pledged, used (expenses funded by them), and remaining.
+- **Donors** — name, a required type (`In-kind donor` or `Asmaullah donor`), phone, email, notes, and a pledged amount. Each donor shows pledged, used (expenses funded by them), and remaining. Lists filter by type. More types can be added later by inserting a row in `donor_types`; the screen and the importer read that table.
 - **Expenses** — head, donor, amount, date, description, vendor, invoice upload (PDF or image), and whether the invoice is cleared (paid). Edit, delete, and toggle cleared. View or download the invoice.
 - **Balances** — a head's remaining budget is its budget minus its expenses. The overview shows totals, pledge totals, and cleared versus not-cleared amounts, with a progress bar and an over-budget warning.
-- **Lists** — filter expenses by head, donor, cleared status, and date range, then export the same rows to CSV.
-- **Access** — email and password. One admin is seeded from environment variables. There is no public registration.
+- **Lists** — filter expenses by head, donor, cleared status, and date range. Filter donors by type and users by role and status.
+- **Bulk files** — CSV and Excel export for heads, donors, expenses, and users. Exports use the filters currently on the page. CSV and Excel import, with a downloadable template, a row-by-row error report, and a preview before anything is saved. Expense rows match the head and the donor by name. Admins can import every list. Data-entry users can import expenses only.
+- **Access** — username and password. There is no sign-up page, link, or registration API. An admin creates every account. The first admin is seeded from `ADMIN_USERNAME` and `ADMIN_PASSWORD` (for this committee, `ADMIN_USERNAME=hussainbotad`). Email is optional and is not the login. Each person can change their own password from My account (the current password is required). An admin can reset anyone's password from Users. Passwords are hashed. The session cookie is httpOnly, and it is marked secure when the site is served over HTTPS.
 
 An expense counts against the head and the pledge as soon as it is saved. Clearing the invoice records that it has been paid; it does not remove the expense from the totals.
 
@@ -43,14 +44,15 @@ Requirements: Node.js 20 or newer, and PostgreSQL 14 or newer.
 
 ```bash
 cp .env.example .env
-# Edit DATABASE_URL, AUTH_SECRET, ADMIN_EMAIL, and ADMIN_PASSWORD.
+# Edit DATABASE_URL, AUTH_SECRET, ADMIN_USERNAME, and ADMIN_PASSWORD.
+# Do not commit .env. The password stays out of the repository.
 
 npm install
-npm run db:setup   # migrate, then seed heads and the admin user
+npm run db:setup   # migrate, then seed heads, donor types, and the admin user
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) and sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`.
+Open [http://localhost:3000](http://localhost:3000) and sign in with `ADMIN_USERNAME` / `ADMIN_PASSWORD`.
 
 A local Postgres database is enough for development:
 
@@ -73,12 +75,12 @@ Invoice uploads use the local disk (`LOCAL_UPLOAD_DIR`, default `./data/invoices
 | --- | --- |
 | `npm run dev` | Next.js development server |
 | `npm run build` / `npm start` | Production build and server |
-| `npm run db:migrate` | Apply `drizzle/0000_init.sql` (safe to re-run) |
-| `npm run db:seed` | Create the admin if missing, and insert any missing heads |
+| `npm run db:migrate` | Apply `drizzle/*.sql` in order (safe to re-run) |
+| `npm run db:seed` | Create the admin if missing, and insert any missing heads and donor types |
 | `npm run db:setup` | Migrate, then seed |
-| `npm test` | Rupee formatting and balance arithmetic |
+| `npm test` | Rupee formatting, roles, passwords, and import checks |
 
-Seeding does not overwrite an existing admin password or an existing head budget. To change the password, update the user in the database (or delete that user and seed again).
+Seeding does not overwrite an existing admin password or an existing head budget. It does keep the env username as an active admin. People change passwords from My account. An admin can reset a password from Users.
 
 ## Environment variables
 
@@ -88,9 +90,10 @@ Every variable is listed in [`.env.example`](.env.example).
 | --- | --- | --- |
 | `DATABASE_URL` | Yes | Postgres connection string. On Neon or Supabase, use the **pooled** URL. |
 | `AUTH_SECRET` | Yes | Random secret for the session cookie. `openssl rand -base64 32` |
-| `ADMIN_EMAIL` | Yes, for seed | Committee login email. |
-| `ADMIN_PASSWORD` | Yes, for seed | At least 8 characters. Used only when that email does not exist yet. |
+| `ADMIN_USERNAME` | Yes, for seed | Login name. Use `hussainbotad` for this committee. |
+| `ADMIN_PASSWORD` | Yes, for seed | At least 8 characters. Used only when that username does not exist yet. Never commit it. |
 | `ADMIN_NAME` | No | Display name. Defaults to `Qutbi Committee`. |
+| `ADMIN_EMAIL` | No | Optional contact email. Not used to sign in. |
 | `BLOB_READ_WRITE_TOKEN` | Production, one of the storage options | Vercel Blob read/write token. Used first if set. |
 | `S3_REGION` | With S3 | Region. Default `us-east-1`. |
 | `S3_ENDPOINT` | With S3-compatible stores | Supabase Storage, R2, or MinIO endpoint. Leave empty for AWS S3. |
@@ -106,7 +109,7 @@ Storage order: Vercel Blob, then S3, then local disk. On Vercel, local disk is r
 1. Push this repository and import it in Vercel (Framework preset: Next.js).
 2. Create a Postgres database (Neon and Supabase both work) and copy the pooled connection string into `DATABASE_URL`.
 3. Create a Blob store (Vercel → Storage → Blob) and connect it so `BLOB_READ_WRITE_TOKEN` is available. Alternatively set the `S3_*` variables for Supabase Storage or another S3-compatible bucket.
-4. Set `AUTH_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and optionally `ADMIN_NAME`.
+4. Set `AUTH_SECRET`, `ADMIN_USERNAME` (`hussainbotad`), `ADMIN_PASSWORD` (at least 8 characters), and optionally `ADMIN_NAME`. Do not put the password in git.
 5. Override the build command so the schema and seed run before Next.js builds:
 
    ```bash
@@ -117,6 +120,20 @@ Storage order: Vercel Blob, then S3, then local disk. On Vercel, local disk is r
 6. Deploy. The production URL's `/login` page is the committee sign-in.
 
 Vercel functions need the Node.js runtime (the default for these routes). Invoice uploads through server actions are limited to about 4.5 MB on the Vercel request body even though the app allows 8 MB locally. Larger invoices should be compressed, or uploaded through Blob's client upload if you extend storage later.
+
+## Roles
+
+| Role | What they can do |
+| --- | --- |
+| Admin | Heads, budgets, donors, pledges, users, and everything a data-entry user can do. |
+| Data entry (`user`) | Add, view, edit, and import expenses, including invoices. They can look at heads and donors. They cannot change them, and they cannot open Users. |
+| Donor | Reserved. Not offered in the user form yet. |
+
+The limits are enforced in server actions and export routes, not only by hiding buttons. `/sign-up`, `/signup`, and `/register` are not routes.
+
+## Planned donor portal
+
+Not built. The `users` table already has `role = 'donor'` and a nullable `donor_id`. A later login can show that one donor their pledge, the heads and expenses their money funded, and the invoices, without a schema rewrite. Until then, a donor-role account only sees a short notice and can change its password.
 
 ## Currency
 

@@ -5,12 +5,18 @@ import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Flash } from "@/components/flash";
 import { getDashboard } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Overview" };
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const params = await searchParams;
   const data = await getDashboard();
   const overCount = data.heads.filter((head) => head.over).length;
   const settled = data.clearedPaisa + data.unclearedPaisa;
@@ -28,6 +34,7 @@ export default async function DashboardPage() {
           </Button>
         }
       />
+      <Flash saved={one(params.saved)} error={one(params.error)} count={one(params.count)} />
 
       {overCount > 0 ? (
         <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
@@ -88,6 +95,10 @@ export default async function DashboardPage() {
       </section>
     </div>
   );
+}
+
+function one(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
 }
 
 function Stat({

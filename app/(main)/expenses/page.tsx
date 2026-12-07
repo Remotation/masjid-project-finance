@@ -5,6 +5,7 @@ import { Money } from "@/components/money";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DataTools } from "@/components/data-tools";
 import { deleteExpense, toggleCleared } from "@/lib/actions";
 import { formatDisplayDate } from "@/lib/dates";
 import { filtersToQuery, parseExpenseFilters } from "@/lib/filters";
@@ -36,7 +37,8 @@ export default async function ExpensesPage({
           </Button>
         }
       />
-      <Flash saved={one(params.saved)} error={one(params.error)} />
+      <Flash saved={one(params.saved)} error={one(params.error)} count={one(params.count)} />
+      <DataTools entity="expenses" query={query} canImport />
 
       <form method="get" className="mb-4 grid gap-3 rounded-xl border border-border bg-card p-4 sm:grid-cols-2 lg:grid-cols-3">
         <label className="grid gap-1 text-sm">
@@ -84,9 +86,6 @@ export default async function ExpensesPage({
           <Button variant="outline" asChild>
             <Link href="/expenses">Clear</Link>
           </Button>
-          <Button variant="outline" asChild>
-            <a href={`/api/expenses/export${query ? `?${query}` : ""}`}>Export CSV</a>
-          </Button>
         </div>
       </form>
 
@@ -110,7 +109,7 @@ export default async function ExpensesPage({
                   </div>
                   <p className="mt-1 text-sm text-muted-foreground">
                     {formatDisplayDate(row.expenseDate)}
-                    {row.vendor ? ` · ${row.vendor}` : ""} · {row.headName} · {row.donorName}
+                    {row.vendor ? ` · ${row.vendor}` : ""} · {row.headName} · {row.donorName} ({row.donorTypeName})
                   </p>
                   {row.invoiceName ? (
                     <p className="mt-2 text-sm">
