@@ -1,0 +1,26 @@
+import { drizzle } from "drizzle-orm/node-postgres";
+import pg from "pg";
+import * as schema from "./schema";
+
+/**
+ * Postgres pool. Adapted from Dubbl's lib/db/index.ts.
+ * A single pool is reused across hot reloads in development.
+ */
+const globalForPg = globalThis as unknown as { masjidPool?: pg.Pool };
+
+function getPool() {
+  if (!globalForPg.masjidPool) {
+    globalForPg.masjidPool = new pg.Pool({
+      connectionString: process.env.DATABASE_URL,
+      max: 3,
+      idleTimeoutMillis: 20_000,
+      connectionTimeoutMillis: 10_000,
+    });
+    globalForPg.masjidPool.on("error", (err) => {
+      console.error("Unexpected pool client error:", err.message);
+    });
+  }
+  return globalForPg.masjidPool;
+}
+
+export const db = drizzle(getPool(), { schema });

@@ -1,0 +1,18 @@
+Masjid Project Finance
+Copyright 2026 Qutbi Masjid renovation accounts
+
+This product is a derivative of Dubbl (https://github.com/dubbl-org/dubbl),
+an open-source accounting system.
+
+Dubbl is licensed under the Apache License, Version 2.0.
+See the LICENSE file for the full license text.
+
+Modifications:
+- Removed payroll, inventory, CRM, tax, invoicing, banking, projects, billing,
+  multi-organization tenancy, OAuth, background jobs, and the documentation site.
+- Kept the Next.js App Router shell, Auth.js credentials flow, Drizzle/Postgres
+  access, integer minor-unit money handling, S3 document storage, budget
+  progress display, and the shadcn/ui components.
+- Replaced the general ledger with renovation accounts for Qutbi Masjid:
+  budget heads, donor pledges, and expenses with invoice files.
+- Added Pakistani rupee (lakh/crore) formatting and Vercel Blob storage.
