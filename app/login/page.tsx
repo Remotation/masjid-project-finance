@@ -17,9 +17,6 @@ export default function LoginPage() {
             className="mx-auto h-auto w-full max-w-[320px]"
           />
           <h1 className="sr-only">Sign in to Masjid Project Finance</h1>
-          <p className="mt-4 text-sm leading-6 text-muted-foreground">
-            Committee accounts for the renovation. Sign in with the username an admin created. There is no public registration.
-          </p>
         </div>
         <div className="rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
           <LoginForm />
