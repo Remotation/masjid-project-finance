@@ -67,6 +67,7 @@ describe("report totals", () => {
     clearedPaisa: 20_000,
     unclearedPaisa: 5_000,
     remainingPaisa: 175_000,
+    lineCount: 2,
     lines: [
       line("a", 20_000, true),
       line("b", 5_000, false),
@@ -81,6 +82,7 @@ describe("report totals", () => {
     clearedPaisa: 0,
     unclearedPaisa: 0,
     remainingPaisa: 50_000,
+    lineCount: 0,
     lines: [],
   };
 

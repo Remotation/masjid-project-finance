@@ -2,8 +2,9 @@ import { ReportScreen } from "@/components/report-screen";
 import { todayInKarachi } from "@/lib/dates";
 import { describePeriod, formatGeneratedAt, parseReportFilters } from "@/lib/report-model";
 import { filterLabel } from "@/lib/report-export";
+import { parsePage } from "@/lib/paging";
 import { donorWiseReport } from "@/lib/reports";
-import { listDonorChoices, listDonorTypes, listHeadChoices } from "@/lib/queries";
+import { listDonorTypes, listHeadChoices, lookupChoice } from "@/lib/queries";
 
 export const metadata = { title: "Expense report, donor-wise" };
 
@@ -16,15 +17,15 @@ export default async function DonorReportPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const today = todayInKarachi();
-  const filters = parseReportFilters(await searchParams, today);
-  const [report, heads, donors, types] = await Promise.all([
-    donorWiseReport(filters),
+  const params = await searchParams;
+  const filters = parseReportFilters(params, today);
+  const [report, heads, donorName, types] = await Promise.all([
+    donorWiseReport(filters, { groupPage: parsePage(params.gpage), linePage: parsePage(params.lpage) }),
     listHeadChoices(),
-    listDonorChoices(),
+    filters.donorId ? lookupChoice("donors", filters.donorId) : Promise.resolve(undefined),
     listDonorTypes(),
   ]);
   const headName = heads.find((head) => head.id === filters.headId)?.name;
-  const donorName = donors.find((donor) => donor.id === filters.donorId)?.name;
   const typeName = types.find((type) => type.id === filters.donorTypeId)?.name;
 
   return (
@@ -37,11 +38,10 @@ export default async function DonorReportPage({
       periodLabel={describePeriod(filters.from, filters.to)}
       filterLabel={filterLabel(filters, { head: headName, donor: donorName, type: typeName }, { includeCategory: true })}
       generatedAt={formatGeneratedAt()}
-      groups={report.groups}
-      grand={report.grand}
+      report={report}
       assignedLabel="Pledged"
       heads={heads}
-      donors={donors}
+      donorName={donorName}
       types={types}
     />
   );

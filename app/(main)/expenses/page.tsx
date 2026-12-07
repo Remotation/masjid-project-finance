@@ -7,10 +7,13 @@ import { Badge } from "@/components/ui/badge";
 import { SubmitButton } from "@/components/submit-button";
 import { Button } from "@/components/ui/button";
 import { DataTools } from "@/components/data-tools";
+import { ListPager } from "@/components/list-pager";
+import { RecordPicker } from "@/components/record-picker";
 import { deleteExpense, toggleCleared } from "@/lib/actions";
 import { formatDisplayDate } from "@/lib/dates";
 import { filtersToQuery, parseExpenseFilters } from "@/lib/filters";
-import { listDonorChoices, listExpenses, listHeadChoices } from "@/lib/queries";
+import { LIST_PAGE_SIZE, parsePage, searchTerm, sortDir } from "@/lib/paging";
+import { listExpensePage, listHeadChoices, lookupChoice } from "@/lib/queries";
 
 export const metadata = { title: "Expenses" };
 
@@ -21,10 +24,21 @@ export default async function ExpensesPage({
 }) {
   const params = await searchParams;
   const filters = parseExpenseFilters(params);
-  const [rows, heads, donors] = await Promise.all([listExpenses(filters), listHeadChoices(), listDonorChoices()]);
+  const q = searchTerm(params.q);
+  const sort = one(params.sort) === "amount" ? "amount" : "date";
+  const dir = sortDir(params.dir);
+  const [result, heads, donorName] = await Promise.all([
+    listExpensePage(filters, { page: parsePage(params.page), q, sort, dir }),
+    listHeadChoices(),
+    filters.donorId ? lookupChoice("donors", filters.donorId) : Promise.resolve(undefined),
+  ]);
+  const rows = result.rows;
   const query = filtersToQuery(filters);
-  const returnTo = query ? `/expenses?${query}` : "/expenses";
-  const total = rows.reduce((sum, row) => sum + row.amountPaisa, 0);
+  const listParams = new URLSearchParams(query);
+  if (q) listParams.set("q", q);
+  if (sort !== "date") listParams.set("sort", sort);
+  if (dir !== "desc") listParams.set("dir", dir);
+  const returnTo = listParams.toString() ? `/expenses?${listParams.toString()}` : "/expenses";
 
   return (
     <div>
@@ -53,15 +67,16 @@ export default async function ExpensesPage({
             ))}
           </select>
         </label>
+        <RecordPicker name="donor" kind="donors" label="Donor" initialId={filters.donorId ?? ""} initialName={donorName ?? ""} />
         <label className="grid gap-1 text-sm">
-          <span className="font-medium">Donor</span>
-          <select name="donor" defaultValue={filters.donorId ?? ""} className="field">
-            <option value="">All donors</option>
-            {donors.map((donor) => (
-              <option key={donor.id} value={donor.id}>
-                {donor.name}
-              </option>
-            ))}
+          <span className="font-medium">Search</span>
+          <input name="q" defaultValue={q} placeholder="Description or vendor" className="field" />
+        </label>
+        <label className="grid gap-1 text-sm">
+          <span className="font-medium">Sort</span>
+          <select name="sort" defaultValue={sort} className="field">
+            <option value="date">Date</option>
+            <option value="amount">Amount</option>
           </select>
         </label>
         <label className="grid gap-1 text-sm">
@@ -90,9 +105,7 @@ export default async function ExpensesPage({
         </div>
       </form>
 
-      <p className="mb-3 text-sm text-muted-foreground">
-        {rows.length} {rows.length === 1 ? "expense" : "expenses"} · <Money paisa={total} withShort />
-      </p>
+      <p className="mb-3 text-sm text-muted-foreground">{result.total.toLocaleString("en-PK")} expenses match.</p>
 
       {rows.length === 0 ? (
         <p className="rounded-xl border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
@@ -152,6 +165,7 @@ export default async function ExpensesPage({
           ))}
         </ul>
       )}
+      <ListPager page={result.page} total={result.total} pageSize={LIST_PAGE_SIZE} query={listParams.toString()} pathname="/expenses" />
     </div>
   );
 }

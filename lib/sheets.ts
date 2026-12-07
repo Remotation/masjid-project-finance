@@ -1,3 +1,4 @@
+import { PassThrough, Readable } from "node:stream";
 import ExcelJS from "exceljs";
 import { parseCsv, recordsFromGrid, toCsv } from "@/lib/csv";
 
@@ -52,7 +53,7 @@ export function csvBuffer(headers: string[], rows: (string | number | null)[][])
   return toCsv(headers, rows);
 }
 
-function csvCell(value: string | number | null | undefined): string {
+export function csvCell(value: string | number | null | undefined): string {
   const text = value == null ? "" : String(value);
   if (/[",\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
   return text;
@@ -85,4 +86,42 @@ export async function workbookSheets(
   }
   const out = await workbook.xlsx.writeBuffer();
   return Buffer.from(out);
+}
+
+export function csvRowStream(headers: string[], batches: AsyncIterable<(string | number | null)[][]>): ReadableStream<Uint8Array> {
+  const encoder = new TextEncoder();
+  return new ReadableStream({
+    async start(controller) {
+      try {
+        controller.enqueue(encoder.encode(`\uFEFF${headers.map(csvCell).join(",")}\n`));
+        for await (const batch of batches) {
+          let chunk = "";
+          for (const row of batch) chunk += `${row.map(csvCell).join(",")}\n`;
+          if (chunk) controller.enqueue(encoder.encode(chunk));
+        }
+        controller.close();
+      } catch (error) {
+        controller.error(error);
+      }
+    },
+  });
+}
+
+/** Writes rows as they arrive so an export does not keep the whole ledger in an array. */
+export function xlsxRowStream(headers: string[], batches: AsyncIterable<(string | number | null)[][]>): ReadableStream<Uint8Array> {
+  const pass = new PassThrough();
+  const workbook = new ExcelJS.stream.xlsx.WorkbookWriter({ stream: pass, useStyles: false });
+  const sheet = workbook.addWorksheet("Export");
+  void (async () => {
+    try {
+      sheet.addRow(headers).commit();
+      for await (const batch of batches) {
+        for (const row of batch) sheet.addRow(row).commit();
+      }
+      await workbook.commit();
+    } catch (error) {
+      pass.destroy(error instanceof Error ? error : new Error("Could not write the workbook."));
+    }
+  })();
+  return Readable.toWeb(pass) as ReadableStream<Uint8Array>;
 }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { AmountField } from "@/components/amount-field";
+import { RecordPicker } from "@/components/record-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,6 +15,7 @@ export type ExpenseOption = { id: string; name: string };
 export type ExpenseInitial = {
   headId: string;
   donorId: string;
+  donorName?: string;
   amount: string;
   expenseDate: string;
   description: string;
@@ -28,21 +30,19 @@ const initialState: ActionState = { error: null };
 export function ExpenseForm({
   action,
   heads,
-  donors,
   initial,
   submitLabel,
   idempotent = false,
 }: {
   action: (state: ActionState, formData: FormData) => Promise<ActionState>;
   heads: ExpenseOption[];
-  donors: ExpenseOption[];
   initial: ExpenseInitial;
   submitLabel: string;
   idempotent?: boolean;
 }) {
   const [state, formAction, pending] = useActionState(action, initialState);
   const [requestId] = useState(() => crypto.randomUUID());
-  const blocked = heads.length === 0 || donors.length === 0;
+  const blocked = heads.length === 0;
 
   return (
     <form action={formAction} className="grid gap-5">
@@ -54,8 +54,7 @@ export function ExpenseForm({
       ) : null}
       {blocked ? (
         <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-950">
-          {heads.length === 0 ? "Add a head before recording an expense. " : null}
-          {donors.length === 0 ? "Add a donor pledge before recording an expense." : null}
+          {heads.length === 0 ? "Add a head before recording an expense." : "Search for the donor who funds this expense."}
         </p>
       ) : null}
 
@@ -74,17 +73,13 @@ export function ExpenseForm({
           </select>
         </div>
         <div className="grid gap-2">
-          <Label htmlFor="donorId">Donor</Label>
-          <select id="donorId" name="donorId" required defaultValue={initial.donorId} className="field">
-            <option value="" disabled>
-              Select a donor
-            </option>
-            {donors.map((donor) => (
-              <option key={donor.id} value={donor.id}>
-                {donor.name}
-              </option>
-            ))}
-          </select>
+          <RecordPicker
+            name="donorId"
+            kind="donors"
+            label="Donor"
+            initialId={initial.donorId}
+            initialName={initial.donorName ?? ""}
+          />
           <p className="text-xs text-muted-foreground">This donor&apos;s pledge funds the expense.</p>
         </div>
       </div>

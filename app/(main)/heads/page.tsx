@@ -6,10 +6,13 @@ import { Money } from "@/components/money";
 import { PageHeader } from "@/components/page-header";
 import { AddHeadDialog, EditHeadDialog } from "@/components/record-dialogs";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ListPager } from "@/components/list-pager";
 import { deleteHead } from "@/lib/actions";
 import { requireUser } from "@/lib/auth";
-import { listHeads } from "@/lib/queries";
+import { LIST_PAGE_SIZE, parsePage, searchTerm } from "@/lib/paging";
+import { listHeadPage } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
 export const metadata = { title: "Heads" };
@@ -22,7 +25,11 @@ export default async function HeadsPage({
   const user = await requireUser();
   const admin = user.role === "admin";
   const params = await searchParams;
-  const heads = await listHeads();
+  const q = searchTerm(params.q);
+  const result = await listHeadPage({ page: parsePage(params.page), q, sort: "name", dir: "asc" });
+  const heads = result.rows;
+  const listParams = new URLSearchParams();
+  if (q) listParams.set("q", q);
 
   return (
     <div>
@@ -33,7 +40,16 @@ export default async function HeadsPage({
         action={admin ? <AddHeadDialog /> : null}
       />
       <Flash saved={one(params.saved)} error={one(params.error)} count={one(params.count)} />
-      <DataTools entity="heads" canImport={admin} />
+      <DataTools entity="heads" query={listParams.toString()} canImport={admin} />
+      <form method="get" className="mb-4 flex flex-wrap items-end gap-3">
+        <label className="grid gap-1 text-sm">
+          <span className="font-medium">Search</span>
+          <input name="q" defaultValue={q} placeholder="Head name" className="field min-w-52" />
+        </label>
+        <Button type="submit" variant="secondary">
+          Search
+        </Button>
+      </form>
       {!admin ? (
         <p className="mb-4 rounded-lg border border-border bg-card px-3 py-2 text-sm text-muted-foreground">
           You can view heads and record expenses against them. Only an admin can add heads or change budgets.
@@ -90,6 +106,7 @@ export default async function HeadsPage({
           </TableBody>
         </Table>
       </div>
+      <ListPager page={result.page} total={result.total} pageSize={LIST_PAGE_SIZE} query={listParams.toString()} pathname="/heads" />
     </div>
   );
 }

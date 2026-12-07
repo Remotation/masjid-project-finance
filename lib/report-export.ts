@@ -40,7 +40,7 @@ export function reportSheets(
         titles,
         headers: ["Head", "Budget (Rs)", "Spent (Rs)", "Cleared (Rs)", "Not cleared (Rs)", "Remaining (Rs)", "Lines"],
         rows: [
-          ...groups.map((group) => [group.name, ...moneyRow(group, group.lines.length)]),
+          ...groups.map((group) => [group.name, ...moneyRow(group, group.lineCount || group.lines.length)]),
           ["Grand total", ...moneyRow(grand, grand.lineCount)],
         ],
       },
@@ -71,7 +71,7 @@ export function reportSheets(
       titles,
       headers: ["Donor", "Category", "Pledged (Rs)", "Used (Rs)", "Cleared (Rs)", "Not cleared (Rs)", "Remaining (Rs)", "Lines"],
         rows: [
-          ...groups.map((group) => [group.name, group.category ?? "", ...moneyRow(group, group.lines.length)]),
+          ...groups.map((group) => [group.name, group.category ?? "", ...moneyRow(group, group.lineCount || group.lines.length)]),
           ["Grand total", "", ...moneyRow(grand, grand.lineCount)],
         ],
     },
