@@ -72,14 +72,14 @@ async function nameTaken(name: string, exceptId?: string) {
   return rows.length > 0;
 }
 
-export async function createHead(formData: FormData) {
+export async function createHead(_prev: ActionState, formData: FormData): Promise<ActionState> {
   await requireFreshAdmin();
   const parsed = headSchema.safeParse({ name: text(formData, "name") });
-  if (!parsed.success) redirect(`/heads?error=${encodeURIComponent(parsed.error.issues[0]?.message ?? "Check the form.")}`);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form." };
   const amount = parseRupeesToPaisa(text(formData, "budget"), { allowZero: true });
-  if (!amount.ok) redirect(`/heads?error=${encodeURIComponent(amount.error)}`);
+  if (!amount.ok) return { error: amount.error };
   if (await nameTaken(parsed.data.name)) {
-    redirect("/heads?error=" + encodeURIComponent("A head with that name already exists."));
+    return { error: "A head with that name already exists." };
   }
   const [maxRow] = await db
     .select({ max: sql<number>`coalesce(max(${heads.sortOrder}), 0)::int` })
@@ -91,7 +91,7 @@ export async function createHead(formData: FormData) {
       sortOrder: (maxRow?.max ?? 0) + 1,
     });
   } catch (error) {
-    if (isUniqueViolation(error)) redirect("/heads?error=" + encodeURIComponent("A head with that name already exists."));
+    if (isUniqueViolation(error)) return { error: "A head with that name already exists." };
     throw error;
   }
   revalidatePath("/");
@@ -100,23 +100,23 @@ export async function createHead(formData: FormData) {
   redirectTo("/heads", "head");
 }
 
-export async function updateHead(formData: FormData) {
+export async function updateHead(_prev: ActionState, formData: FormData): Promise<ActionState> {
   await requireFreshAdmin();
   const id = text(formData, "id");
-  if (!isUuid(id)) redirect("/heads?error=" + encodeURIComponent("That head was not found."));
+  if (!isUuid(id)) return { error: "That head was not found." };
   const parsed = headSchema.safeParse({ name: text(formData, "name") });
-  if (!parsed.success) redirect(`/heads?error=${encodeURIComponent(parsed.error.issues[0]?.message ?? "Check the form.")}`);
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form." };
   const amount = parseRupeesToPaisa(text(formData, "budget"), { allowZero: true });
-  if (!amount.ok) redirect(`/heads?error=${encodeURIComponent(amount.error)}`);
+  if (!amount.ok) return { error: amount.error };
   if (await nameTaken(parsed.data.name, id)) {
-    redirect("/heads?error=" + encodeURIComponent("A head with that name already exists."));
+    return { error: "A head with that name already exists." };
   }
   const updated = await db
     .update(heads)
     .set({ name: parsed.data.name, budgetPaisa: amount.paisa, updatedAt: new Date() })
     .where(eq(heads.id, id))
     .returning({ id: heads.id });
-  if (updated.length === 0) redirect("/heads?error=" + encodeURIComponent("That head was not found."));
+  if (updated.length === 0) return { error: "That head was not found." };
   revalidatePath("/");
   revalidatePath("/heads");
   refreshHeads();
@@ -173,36 +173,36 @@ async function donorNameTaken(name: string, exceptId?: string) {
   return rows.length > 0;
 }
 
-async function donorTypeOrRedirect(id: string) {
-  if (!isUuid(id)) redirect("/donors?error=" + encodeURIComponent("Choose a donor type."));
+async function donorTypeId(id: string): Promise<string | null> {
+  if (!isUuid(id)) return null;
   const [row] = await db.select({ id: donorTypes.id }).from(donorTypes).where(eq(donorTypes.id, id)).limit(1);
-  if (!row) redirect("/donors?error=" + encodeURIComponent("Choose a donor type."));
-  return row.id;
+  return row?.id ?? null;
 }
 
-export async function createDonor(formData: FormData) {
+export async function createDonor(_prev: ActionState, formData: FormData): Promise<ActionState> {
   await requireFreshAdmin();
   const parsed = donorFields(formData);
   if (!parsed.success) {
-    redirect(`/donors?error=${encodeURIComponent(parsed.error.issues[0]?.message ?? "Check the form.")}`);
+    return { error: parsed.error.issues[0]?.message ?? "Check the form." };
   }
   const amount = parseRupeesToPaisa(text(formData, "pledged"), { allowZero: true });
-  if (!amount.ok) redirect(`/donors?error=${encodeURIComponent(amount.error)}`);
-  const donorTypeId = await donorTypeOrRedirect(text(formData, "donorTypeId"));
+  if (!amount.ok) return { error: amount.error };
+  const donorType = await donorTypeId(text(formData, "donorTypeId"));
+  if (!donorType) return { error: "Choose a donor type." };
   if (await donorNameTaken(parsed.data.name)) {
-    redirect("/donors?error=" + encodeURIComponent("A donor with that name already exists."));
+    return { error: "A donor with that name already exists." };
   }
   try {
   await db.insert(donors).values({
     name: parsed.data.name,
-    donorTypeId,
+    donorTypeId: donorType,
     phone: parsed.data.phone || null,
     email: parsed.data.email || null,
     notes: parsed.data.notes || null,
     pledgedPaisa: amount.paisa,
   });
   } catch (error) {
-    if (isUniqueViolation(error)) redirect("/donors?error=" + encodeURIComponent("A donor with that name already exists."));
+    if (isUniqueViolation(error)) return { error: "A donor with that name already exists." };
     throw error;
   }
   revalidatePath("/donors");
@@ -211,19 +211,20 @@ export async function createDonor(formData: FormData) {
   redirectTo("/donors", "donor");
 }
 
-export async function updateDonor(formData: FormData) {
+export async function updateDonor(_prev: ActionState, formData: FormData): Promise<ActionState> {
   await requireFreshAdmin();
   const id = text(formData, "id");
-  if (!isUuid(id)) redirect("/donors?error=" + encodeURIComponent("That donor was not found."));
+  if (!isUuid(id)) return { error: "That donor was not found." };
   const parsed = donorFields(formData);
   if (!parsed.success) {
-    redirect(`/donors?error=${encodeURIComponent(parsed.error.issues[0]?.message ?? "Check the form.")}`);
+    return { error: parsed.error.issues[0]?.message ?? "Check the form." };
   }
   const amount = parseRupeesToPaisa(text(formData, "pledged"), { allowZero: true });
-  if (!amount.ok) redirect(`/donors?error=${encodeURIComponent(amount.error)}`);
-  const donorTypeId = await donorTypeOrRedirect(text(formData, "donorTypeId"));
+  if (!amount.ok) return { error: amount.error };
+  const donorType = await donorTypeId(text(formData, "donorTypeId"));
+  if (!donorType) return { error: "Choose a donor type." };
   if (await donorNameTaken(parsed.data.name, id)) {
-    redirect("/donors?error=" + encodeURIComponent("A donor with that name already exists."));
+    return { error: "A donor with that name already exists." };
   }
   let updated;
   try {
@@ -231,7 +232,7 @@ export async function updateDonor(formData: FormData) {
     .update(donors)
     .set({
       name: parsed.data.name,
-      donorTypeId,
+      donorTypeId: donorType,
       phone: parsed.data.phone || null,
       email: parsed.data.email || null,
       notes: parsed.data.notes || null,
@@ -241,10 +242,10 @@ export async function updateDonor(formData: FormData) {
     .where(eq(donors.id, id))
     .returning({ id: donors.id });
   } catch (error) {
-    if (isUniqueViolation(error)) redirect("/donors?error=" + encodeURIComponent("A donor with that name already exists."));
+    if (isUniqueViolation(error)) return { error: "A donor with that name already exists." };
     throw error;
   }
-  if (updated.length === 0) redirect("/donors?error=" + encodeURIComponent("That donor was not found."));
+  if (updated.length === 0) return { error: "That donor was not found." };
   revalidatePath("/donors");
   revalidatePath("/");
   refreshDonors();

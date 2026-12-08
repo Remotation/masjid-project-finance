@@ -69,7 +69,7 @@ export function reportSheets(
     {
       name: "Summary",
       titles,
-      headers: ["Donor", "Category", "Pledged (Rs)", "Used (Rs)", "Cleared (Rs)", "Not cleared (Rs)", "Remaining (Rs)", "Lines"],
+      headers: ["Donor", "Category", "Pledged (Rs)", "Donated (Rs)", "Cleared (Rs)", "Not cleared (Rs)", "Remaining (Rs)", "Lines"],
         rows: [
           ...groups.map((group) => [group.name, group.category ?? "", ...moneyRow(group, group.lineCount || group.lines.length)]),
           ["Grand total", "", ...moneyRow(grand, grand.lineCount)],

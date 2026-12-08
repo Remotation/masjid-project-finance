@@ -72,7 +72,7 @@ export async function GET(request: Request, context: { params: Promise<{ entity:
 
 function exportHeaders(entity: string): string[] {
   if (entity === "heads") return ["name", "budget_rs", "spent_rs", "remaining_rs", "notes"];
-  if (entity === "donors") return ["name", "type", "phone", "email", "notes", "pledged_rs", "used_rs", "remaining_rs"];
+  if (entity === "donors") return ["name", "type", "phone", "email", "notes", "pledged_rs", "donated_rs", "remaining_rs"];
   return ["date", "head", "donor", "donor_type", "description", "vendor", "amount_rs", "cleared"];
 }
 

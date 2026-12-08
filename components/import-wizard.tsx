@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useRef } from "react";
+import { startTransition, useActionState, useRef, useState } from "react";
 import { importFile, type ImportFormState } from "@/lib/import-actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,8 +10,10 @@ const initial: ImportFormState = { error: null, rows: [] };
 
 export function ImportWizard({ entity }: { entity: string }) {
   const fileRef = useRef<File | null>(null);
+  const [fileLabel, setFileLabel] = useState<string | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
   const bound = importFile.bind(null, entity);
-  const [state, formAction, pending] = useActionState(async (prev: ImportFormState, formData: FormData) => {
+  const [state, dispatch, pending] = useActionState(async (prev: ImportFormState, formData: FormData) => {
     const incoming = formData.get("file");
     if (incoming instanceof File && incoming.size > 0) fileRef.current = incoming;
     if (fileRef.current) formData.set("file", fileRef.current);
@@ -21,7 +23,36 @@ export function ImportWizard({ entity }: { entity: string }) {
   const invalid = state.rows.length - valid;
 
   return (
-    <form action={formAction} className="grid gap-4">
+    <form
+      className="grid gap-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const formData = new FormData(event.currentTarget);
+        const incoming = formData.get("file");
+        const file = incoming instanceof File && incoming.size > 0 ? incoming : fileRef.current;
+        if (!file || file.size === 0) {
+          setFileError("Choose a CSV or Excel file.");
+          return;
+        }
+        const lower = file.name.toLowerCase();
+        if (!lower.endsWith(".csv") && !lower.endsWith(".xlsx")) {
+          setFileError("Upload a .csv or .xlsx file.");
+          return;
+        }
+        if (file.size > 2_000_000) {
+          setFileError("Import files must be 2 MB or smaller.");
+          return;
+        }
+        setFileError(null);
+        formData.set("file", file);
+        const submitter = (event.nativeEvent as SubmitEvent).submitter;
+        const intent = submitter instanceof HTMLButtonElement ? submitter.value : "preview";
+        formData.set("intent", intent || "preview");
+        startTransition(() => {
+          dispatch(formData);
+        });
+      }}
+    >
       {state.error ? (
         <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
           {state.error}
@@ -37,9 +68,23 @@ export function ImportWizard({ entity }: { entity: string }) {
           className="h-11"
           onChange={(event) => {
             const next = event.target.files?.[0];
-            if (next) fileRef.current = next;
+            if (next) {
+              fileRef.current = next;
+              setFileLabel(next.name);
+              setFileError(null);
+            }
           }}
         />
+        {fileLabel ? (
+          <p className="text-sm">
+            Selected file: <span className="font-medium">{fileLabel}</span>. It stays attached if the check fails, even if this box looks empty.
+          </p>
+        ) : null}
+        {fileError ? (
+          <p role="alert" className="text-xs text-red-700">
+            {fileError}
+          </p>
+        ) : null}
       </div>
       <div className="flex flex-wrap gap-2">
         <Button type="submit" name="intent" value="preview" variant="secondary" loading={pending} loadingText="Checking...">
