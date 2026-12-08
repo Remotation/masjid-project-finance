@@ -77,6 +77,26 @@
   body {
     @apply bg-content-bg text-foreground;
   }
+
+  button,
+  [role="button"],
+  a,
+  select,
+  summary,
+  label,
+  input[type="checkbox"],
+  input[type="radio"],
+  input[type="file"],
+  input[type="submit"],
+  input[type="button"],
+  input[type="reset"] {
+    cursor: pointer;
+  }
+
+  :disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
 }
 
 @keyframes navigation-slide {

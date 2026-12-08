@@ -2,8 +2,8 @@
 
 import { AmountField } from "@/components/amount-field";
 import { ConfirmSaveForm } from "@/components/confirm-save-form";
-import { SubmitButton } from "@/components/submit-button";
-import { buttonVariants } from "@/components/ui/button";
+import { InlineError, ManualForm } from "@/components/manual-form";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -16,7 +16,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { createHead, updateHead, createDonor, updateDonor } from "@/lib/actions";
+import { moneyFieldError, requiredText, type FieldErrors } from "@/lib/form-checks";
 import { paisaToInput } from "@/lib/money";
+import { usernameError } from "@/lib/usernames";
 import { createUser, updateUser } from "@/lib/user-actions";
 
 const HEAD_WARNING = "Are you sure? This head's name and budget appear in all reports.";
@@ -32,14 +34,22 @@ export function AddHeadDialog() {
           <DialogTitle>Add a head</DialogTitle>
           <DialogDescription>A head is a budget category for the renovation.</DialogDescription>
         </DialogHeader>
-        <form action={createHead} className="grid gap-4">
-          <div className="grid gap-2">
-            <Label htmlFor="new-head-name">Name</Label>
-            <Input id="new-head-name" name="name" required maxLength={120} className="h-11" />
-          </div>
-          <AmountField id="new-head-budget" name="budget" label="Assigned budget (PKR)" defaultValue="0" />
-          <SubmitButton className="h-11">Save head</SubmitButton>
-        </form>
+        <ManualForm action={createHead} className="grid gap-4" validate={validateHead}>
+          {(pending, errors) => (
+            <>
+              <div className="grid gap-2">
+                <Label htmlFor="new-head-name">Name</Label>
+                <Input id="new-head-name" name="name" maxLength={120} className="h-11" />
+                <InlineError message={errors.name} />
+              </div>
+              <AmountField id="new-head-budget" name="budget" label="Assigned budget (PKR)" defaultValue="0" />
+              <InlineError message={errors.budget} />
+              <Button type="submit" className="h-11" disabled={pending} loading={pending} loadingText="Saving...">
+                Save head
+              </Button>
+            </>
+          )}
+        </ManualForm>
       </DialogContent>
     </Dialog>
   );
@@ -58,7 +68,7 @@ export function EditHeadDialog({
           <DialogTitle>Edit {head.name}</DialogTitle>
           <DialogDescription>Saving asks you to confirm, because reports use this name and budget.</DialogDescription>
         </DialogHeader>
-        <ConfirmSaveForm action={updateHead} warning={HEAD_WARNING} submitLabel="Yes, save head">
+        <ConfirmSaveForm action={updateHead} validate={validateHead} warning={HEAD_WARNING} submitLabel="Yes, save head">
           <input type="hidden" name="id" value={head.id} />
           <div className="grid gap-2">
             <Label htmlFor={`head-name-${head.id}`}>Name</Label>
@@ -85,15 +95,19 @@ export function AddDonorDialog({ types }: { types: { id: string; name: string }[
           <DialogTitle>Add a donor</DialogTitle>
           <DialogDescription>The name has to be unique. Choose the donor type exactly.</DialogDescription>
         </DialogHeader>
-        <form action={createDonor} className="grid gap-4">
+        <ManualForm action={createDonor} className="grid gap-4" validate={validateDonor}>
+          {(pending, errors) => (
+            <>
           <div className="grid gap-2">
             <Label htmlFor="new-donor-name">Name</Label>
-            <Input id="new-donor-name" name="name" required maxLength={120} className="h-11" />
+            <Input id="new-donor-name" name="name" maxLength={120} className="h-11" />
+            <InlineError message={errors.name} />
           </div>
           <AmountField id="new-donor-pledged" name="pledged" label="Pledged amount (PKR)" defaultValue="0" />
+          <InlineError message={errors.pledged} />
           <div className="grid gap-2">
             <Label htmlFor="new-donor-type">Donor type</Label>
-            <select id="new-donor-type" name="donorTypeId" required defaultValue="" className="field">
+            <select id="new-donor-type" name="donorTypeId" defaultValue="" className="field">
               <option value="" disabled>
                 Select a type
               </option>
@@ -103,6 +117,7 @@ export function AddDonorDialog({ types }: { types: { id: string; name: string }[
                 </option>
               ))}
             </select>
+            <InlineError message={errors.donorTypeId} />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid gap-2">
@@ -118,8 +133,12 @@ export function AddDonorDialog({ types }: { types: { id: string; name: string }[
             <Label htmlFor="new-donor-notes">Notes</Label>
             <Textarea id="new-donor-notes" name="notes" maxLength={1000} />
           </div>
-          <SubmitButton>Save donor</SubmitButton>
-        </form>
+          <Button type="submit" disabled={pending} loading={pending} loadingText="Saving...">
+            Save donor
+          </Button>
+            </>
+          )}
+        </ManualForm>
       </DialogContent>
     </Dialog>
   );
@@ -148,7 +167,7 @@ export function EditDonorDialog({
           <DialogTitle>Edit {donor.name}</DialogTitle>
           <DialogDescription>Saving asks you to confirm, because reports use this pledge.</DialogDescription>
         </DialogHeader>
-        <ConfirmSaveForm action={updateDonor} warning={DONOR_WARNING} submitLabel="Yes, save donor">
+        <ConfirmSaveForm action={updateDonor} validate={validateDonor} warning={DONOR_WARNING} submitLabel="Yes, save donor">
           <input type="hidden" name="id" value={donor.id} />
           <div className="grid gap-2">
             <Label htmlFor={`donor-name-${donor.id}`}>Name</Label>
@@ -199,32 +218,42 @@ export function AddUserDialog() {
           <DialogTitle>Create an account</DialogTitle>
           <DialogDescription>Share the password privately. There is no public sign-up.</DialogDescription>
         </DialogHeader>
-        <form action={createUser} className="grid gap-4">
-          <div className="grid gap-2">
-            <Label htmlFor="new-user-name">Name</Label>
-            <Input id="new-user-name" name="name" required maxLength={120} className="h-11" />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="new-user-username">Username</Label>
-            <Input id="new-user-username" name="username" required autoComplete="off" className="h-11" />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="new-user-email">Email (optional)</Label>
-            <Input id="new-user-email" name="email" type="email" className="h-11" />
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="new-user-role">Role</Label>
-            <select id="new-user-role" name="role" required defaultValue="user" className="field">
-              <option value="user">Data entry</option>
-              <option value="admin">Admin</option>
-            </select>
-          </div>
-          <div className="grid gap-2">
-            <Label htmlFor="new-user-password">Password</Label>
-            <Input id="new-user-password" name="password" type="password" required minLength={8} autoComplete="new-password" className="h-11" />
-          </div>
-          <SubmitButton>Create user</SubmitButton>
-        </form>
+        <ManualForm action={createUser} className="grid gap-4" validate={(fd) => validateUser(fd, true)}>
+          {(pending, errors) => (
+            <>
+              <div className="grid gap-2">
+                <Label htmlFor="new-user-name">Name</Label>
+                <Input id="new-user-name" name="name" maxLength={120} className="h-11" />
+                <InlineError message={errors.name} />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="new-user-username">Username</Label>
+                <Input id="new-user-username" name="username" autoComplete="off" className="h-11" />
+                <InlineError message={errors.username} />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="new-user-email">Email (optional)</Label>
+                <Input id="new-user-email" name="email" type="email" className="h-11" />
+                <InlineError message={errors.email} />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="new-user-role">Role</Label>
+                <select id="new-user-role" name="role" defaultValue="user" className="field">
+                  <option value="user">Data entry</option>
+                  <option value="admin">Admin</option>
+                </select>
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="new-user-password">Password</Label>
+                <Input id="new-user-password" name="password" type="password" autoComplete="new-password" className="h-11" />
+                <InlineError message={errors.password} />
+              </div>
+              <Button type="submit" disabled={pending} loading={pending} loadingText="Saving...">
+                Create user
+              </Button>
+            </>
+          )}
+        </ManualForm>
       </DialogContent>
     </Dialog>
   );
@@ -250,7 +279,7 @@ export function EditUserDialog({
           <DialogTitle>Edit {account.username}</DialogTitle>
           <DialogDescription>Saving asks you to confirm, because this changes access.</DialogDescription>
         </DialogHeader>
-        <ConfirmSaveForm action={updateUser} warning={USER_WARNING} submitLabel="Yes, save user">
+        <ConfirmSaveForm action={updateUser} validate={(fd) => validateUser(fd, false)} warning={USER_WARNING} submitLabel="Yes, save user">
           <input type="hidden" name="id" value={account.id} />
           <div className="grid gap-2">
             <Label htmlFor={`user-name-${account.id}`}>Name</Label>
@@ -281,7 +310,6 @@ export function EditUserDialog({
               id={`user-password-${account.id}`}
               name="newPassword"
               type="password"
-              minLength={8}
               autoComplete="new-password"
               className="h-11"
               placeholder="Leave blank to keep the current password"
@@ -291,4 +319,39 @@ export function EditUserDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+function validateHead(formData: FormData): FieldErrors {
+  const errors: FieldErrors = {};
+  const name = requiredText(String(formData.get("name") ?? ""), "Enter a head name.");
+  if (name) errors.name = name;
+  const budget = moneyFieldError(String(formData.get("budget") ?? ""), true);
+  if (budget) errors.budget = budget;
+  return errors;
+}
+
+function validateDonor(formData: FormData): FieldErrors {
+  const errors: FieldErrors = {};
+  const name = requiredText(String(formData.get("name") ?? ""), "Enter the donor's name.");
+  if (name) errors.name = name;
+  const pledged = moneyFieldError(String(formData.get("pledged") ?? ""), true);
+  if (pledged) errors.pledged = pledged;
+  const typeId = String(formData.get("donorTypeId") ?? "");
+  if (!typeId) errors.donorTypeId = "Choose a donor type.";
+  const email = String(formData.get("email") ?? "").trim();
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = "Enter a valid email, or leave it blank.";
+  return errors;
+}
+
+function validateUser(formData: FormData, passwordRequired: boolean): FieldErrors {
+  const errors: FieldErrors = {};
+  const name = requiredText(String(formData.get("name") ?? ""), "Enter a name.");
+  if (name) errors.name = name;
+  const username = usernameError(String(formData.get("username") ?? ""));
+  if (username) errors.username = username;
+  const email = String(formData.get("email") ?? "").trim();
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errors.email = "Enter a valid email, or leave it blank.";
+  const password = String(formData.get(passwordRequired ? "password" : "newPassword") ?? "");
+  if ((passwordRequired || password) && password.length < 8) errors.password = "Password must be at least 8 characters.";
+  return errors;
 }

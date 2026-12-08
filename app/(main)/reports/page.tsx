@@ -29,12 +29,12 @@ export default function ReportsPage() {
         </Card>
         <Card>
           <CardHeader>
-            <CardDescription>Pledge vs used, by donor</CardDescription>
+            <CardDescription>Pledge vs donated, by donor</CardDescription>
             <CardTitle className="font-display text-2xl">Expense report, donor-wise</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-3 text-sm leading-6 text-muted-foreground">
             <p>
-              Each donor shows their category, the pledge, what their funds paid in the period, cleared against not cleared, and the pledge still remaining. Filter by In-kind or Asmaullah.
+              Each donor shows their category, the pledge, what they have donated in the period, cleared against not cleared, and the pledge still remaining. Filter by In-kind or Asmaullah.
             </p>
             <Link href="/reports/donors" prefetch={false} className="font-medium text-primary underline-offset-4 hover:underline">
               Open the donor-wise report

@@ -35,6 +35,7 @@ export function ReportScreen({
   generatedAt,
   report,
   assignedLabel,
+  activityLabel = "Spent",
   heads,
   donorName,
   types,
@@ -49,6 +50,7 @@ export function ReportScreen({
   generatedAt: string;
   report: ExpenseReport;
   assignedLabel: "Budget" | "Pledged";
+  activityLabel?: "Spent" | "Donated";
   heads: Choice[];
   donorName?: string;
   types: Choice[];
@@ -187,7 +189,7 @@ export function ReportScreen({
                     </span>
                   </div>
                 </div>
-                <TotalsGrid assignedLabel={assignedLabel} totals={group} />
+                <TotalsGrid assignedLabel={assignedLabel} activityLabel={activityLabel} totals={group} />
               </div>
               {!report.inlineLines ? (
                 <p className="px-4 py-4 text-sm text-muted-foreground">
@@ -242,7 +244,7 @@ export function ReportScreen({
                 </div>
               )}
               <p className="border-t border-border px-4 py-3 text-sm">
-                Subtotal {group.name}: <Money paisa={group.spentPaisa} /> spent · <Money paisa={group.clearedPaisa} /> cleared ·{" "}
+                Subtotal {group.name}: <Money paisa={group.spentPaisa} /> {activityLabel.toLowerCase()} · <Money paisa={group.clearedPaisa} /> cleared ·{" "}
                 <Money paisa={group.unclearedPaisa} /> not cleared
               </p>
             </section>
@@ -253,7 +255,7 @@ export function ReportScreen({
             <p className="mt-1 text-sm text-muted-foreground">
               {describePeriod(filters.from, filters.to)} · {grand.lineCount} {grand.lineCount === 1 ? "line" : "lines"}
             </p>
-            <TotalsGrid assignedLabel={assignedLabel} totals={grand} />
+            <TotalsGrid assignedLabel={assignedLabel} activityLabel={activityLabel} totals={grand} />
           </section>
 
           {!report.inlineLines && report.lineTotal > 0 ? (
@@ -338,14 +340,16 @@ function lineParams(filters: ReportFilters, report: ExpenseReport) {
 
 function TotalsGrid({
   assignedLabel,
+  activityLabel,
   totals,
 }: {
   assignedLabel: string;
+  activityLabel: string;
   totals: Pick<ReportTotals, "assignedPaisa" | "spentPaisa" | "clearedPaisa" | "unclearedPaisa" | "remainingPaisa">;
 }) {
   const cells = [
     [assignedLabel, totals.assignedPaisa],
-    ["Spent", totals.spentPaisa],
+    [activityLabel, totals.spentPaisa],
     ["Cleared", totals.clearedPaisa],
     ["Not cleared", totals.unclearedPaisa],
     ["Remaining", totals.remainingPaisa],

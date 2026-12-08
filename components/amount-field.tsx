@@ -10,6 +10,8 @@ export function AmountField({
   name,
   label,
   defaultValue = "",
+  value: controlledValue,
+  onValueChange,
   allowZero = true,
   hint,
 }: {
@@ -17,10 +19,17 @@ export function AmountField({
   name: string;
   label: string;
   defaultValue?: string;
+  value?: string;
+  onValueChange?: (value: string) => void;
   allowZero?: boolean;
   hint?: string;
 }) {
-  const [value, setValue] = useState(defaultValue);
+  const [uncontrolled, setUncontrolled] = useState(defaultValue);
+  const value = controlledValue ?? uncontrolled;
+  const setValue = (next: string) => {
+    onValueChange?.(next);
+    if (controlledValue === undefined) setUncontrolled(next);
+  };
   const parsed = value.trim() ? parseRupeesToPaisa(value, { allowZero }) : null;
   const short =
     parsed?.ok && formatPkrShortFromPaisa(parsed.paisa) !== formatPkrFromPaisa(parsed.paisa)
@@ -35,7 +44,6 @@ export function AmountField({
         name={name}
         inputMode="decimal"
         autoComplete="off"
-        required
         value={value}
         onChange={(event) => setValue(event.target.value)}
         className="h-11"

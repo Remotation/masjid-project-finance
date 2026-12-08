@@ -9,7 +9,7 @@ import { listDonorTypes, listHeadChoices, lookupChoice } from "@/lib/queries";
 export const metadata = { title: "Expense report, donor-wise" };
 
 const BASIS =
-  "This is a pledge statement for the selected period, in the same shape as an expenses-by-donor report. The pledge is the donor's commitment. Used, cleared, and not cleared count only the expenses funded by that donor in the period. Remaining is the pledge minus that spending. The category is In-kind donor or Asmaullah donor. An all-time report matches the used and remaining figures on the Donors page.";
+  "This is a pledge statement for the selected period, in the same shape as an expenses-by-donor report. The pledge is the donor's commitment. Donated, cleared, and not cleared count only the expenses funded by that donor in the period. Remaining is the pledge minus that amount. The category is In-kind donor or Asmaullah donor. An all-time report matches the donated and remaining figures on the Donors page.";
 
 export default async function DonorReportPage({
   searchParams,
@@ -40,6 +40,7 @@ export default async function DonorReportPage({
       generatedAt={formatGeneratedAt()}
       report={report}
       assignedLabel="Pledged"
+      activityLabel="Donated"
       heads={heads}
       donorName={donorName}
       types={types}

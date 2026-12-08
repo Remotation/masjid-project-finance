@@ -10,12 +10,14 @@ export function RecordPicker({
   label,
   initialId = "",
   initialName = "",
+  onSelect,
 }: {
   name: string;
   kind: "heads" | "donors";
   label: string;
   initialId?: string;
   initialName?: string;
+  onSelect?: (id: string, name: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState(initialId);
@@ -62,6 +64,7 @@ export function RecordPicker({
                   setSelectedName(option.name);
                   setQuery("");
                   setOptions([]);
+                  onSelect?.(option.id, option.name);
                 }}
               >
                 {option.name}

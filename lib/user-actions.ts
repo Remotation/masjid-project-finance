@@ -18,10 +18,6 @@ function text(formData: FormData, key: string): string {
   return typeof value === "string" ? value.trim() : "";
 }
 
-function redirectUsers(error: string): never {
-  redirect(`/users?error=${encodeURIComponent(error)}`);
-}
-
 async function activeAdminCount(exceptId?: string): Promise<number> {
   const [row] = await db
     .select({ count: sql<string>`count(*)::text` })
@@ -68,20 +64,20 @@ export async function changePassword(_prev: ActionState, formData: FormData): Pr
   redirect("/account?saved=password");
 }
 
-export async function createUser(formData: FormData) {
+export async function createUser(_prev: ActionState, formData: FormData): Promise<ActionState> {
   await requireFreshAdmin();
   const name = text(formData, "name");
   const username = normalizeUsername(text(formData, "username"));
   const email = optionalEmail(text(formData, "email"));
   const role = text(formData, "role") === "admin" ? "admin" : text(formData, "role") === "user" ? "user" : "";
   const password = text(formData, "password");
-  if (!name || name.length > 120) redirectUsers("Enter a name.");
+  if (!name || name.length > 120) return { error: "Enter a name." };
   const usernameProblem = usernameError(username);
-  if (usernameProblem) redirectUsers(usernameProblem);
-  if ("error" in email) redirectUsers(email.error);
-  if (!role) redirectUsers("Choose Admin or Data entry.");
+  if (usernameProblem) return { error: usernameProblem };
+  if ("error" in email) return { error: email.error };
+  if (!role) return { error: "Choose Admin or Data entry." };
   const passwordProblem = validateNewPassword(password);
-  if (passwordProblem) redirectUsers(passwordProblem);
+  if (passwordProblem) return { error: passwordProblem };
   try {
     await db.insert(users).values({
       name,
@@ -92,39 +88,39 @@ export async function createUser(formData: FormData) {
       active: true,
     });
   } catch (error) {
-    if (isUniqueViolation(error)) redirectUsers("That username or email is already in use.");
+    if (isUniqueViolation(error)) return { error: "That username or email is already in use." };
     throw error;
   }
   revalidatePath("/users");
   redirect("/users?saved=user");
 }
 
-export async function updateUser(formData: FormData) {
+export async function updateUser(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const actor = await requireFreshAdmin();
   const id = text(formData, "id");
-  if (!isUuid(id)) redirectUsers("That account was not found.");
+  if (!isUuid(id)) return { error: "That account was not found." };
   const [existing] = await db.select().from(users).where(eq(users.id, id)).limit(1);
-  if (!existing) redirectUsers("That account was not found.");
+  if (!existing) return { error: "That account was not found." };
   const name = text(formData, "name");
   const username = normalizeUsername(text(formData, "username"));
   const email = optionalEmail(text(formData, "email"));
   const role = text(formData, "role") === "admin" ? "admin" : text(formData, "role") === "user" ? "user" : "";
   const active = formData.get("active") === "on";
   const password = text(formData, "newPassword");
-  if (!name || name.length > 120) redirectUsers("Enter a name.");
+  if (!name || name.length > 120) return { error: "Enter a name." };
   const usernameProblem = usernameError(username);
-  if (usernameProblem) redirectUsers(usernameProblem);
-  if ("error" in email) redirectUsers(email.error);
-  if (!role) redirectUsers("Choose Admin or Data entry.");
+  if (usernameProblem) return { error: usernameProblem };
+  if ("error" in email) return { error: email.error };
+  if (!role) return { error: "Choose Admin or Data entry." };
   if (password) {
     const passwordProblem = validateNewPassword(password);
-    if (passwordProblem) redirectUsers(passwordProblem);
+    if (passwordProblem) return { error: passwordProblem };
   }
   if (actor.id === id && (!active || role !== "admin")) {
-    redirectUsers("You cannot remove your own admin access.");
+    return { error: "You cannot remove your own admin access." };
   }
-  if ((existing.role === "admin" && existing.active) && (role !== "admin" || !active)) {
-    if ((await activeAdminCount(id)) === 0) redirectUsers("The committee needs at least one active admin.");
+  if (existing.role === "admin" && existing.active && (role !== "admin" || !active)) {
+    if ((await activeAdminCount(id)) === 0) return { error: "The committee needs at least one active admin." };
   }
   try {
     await db
@@ -140,7 +136,7 @@ export async function updateUser(formData: FormData) {
       })
       .where(eq(users.id, id));
   } catch (error) {
-    if (isUniqueViolation(error)) redirectUsers("That username or email is already in use.");
+    if (isUniqueViolation(error)) return { error: "That username or email is already in use." };
     throw error;
   }
   revalidatePath("/users");

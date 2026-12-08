@@ -46,7 +46,7 @@ export default async function DonorsPage({
       <PageHeader
         eyebrow="Pledges"
         title="Donors"
-        lede="A pledge is the amount a donor promises. Used is every expense funded by that donor. Names are unique."
+        lede="A pledge is the amount a donor promises. Donated is every expense funded by that donor. Names are unique."
         action={admin ? <AddDonorDialog types={types} /> : null}
       />
       <Flash saved={one(params.saved)} error={one(params.error)} count={one(params.count)} />
@@ -84,7 +84,7 @@ export default async function DonorsPage({
               <TableHead>Donor</TableHead>
               <TableHead>Type</TableHead>
               <TableHead>Pledged</TableHead>
-              <TableHead>Used</TableHead>
+              <TableHead>Donated</TableHead>
               <TableHead>Remaining</TableHead>
               {admin ? <TableHead className="text-right">Actions</TableHead> : null}
             </TableRow>
