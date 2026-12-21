@@ -7,7 +7,7 @@ import { parseExpenseFilters } from "@/lib/filters";
 import { isImportEntity } from "@/lib/import-templates";
 import { paisaToRupees } from "@/lib/money";
 import { pageCount } from "@/lib/paging";
-import { expenseBatch, listDonorPage, listHeadPage, listUsers } from "@/lib/queries";
+import { expenseBatch, listDonorPage, listHeadPage, listSubheadPage, listUsers } from "@/lib/queries";
 import { csvBuffer, csvRowStream, workbookBuffer, xlsxRowStream } from "@/lib/sheets";
 
 export const runtime = "nodejs";
@@ -27,7 +27,7 @@ export async function GET(request: Request, context: { params: Promise<{ entity:
   const format = url.searchParams.get("format") === "xlsx" ? "xlsx" : "csv";
   const filename = `qutbi-${entity}-${todayInKarachi()}.${format}`;
 
-  if (entity === "expenses" || entity === "donors" || entity === "heads") {
+  if (entity === "expenses" || entity === "donors" || entity === "heads" || entity === "subheads") {
     const headers = exportHeaders(entity);
     const batches = exportBatches(entity, url);
     if (format === "csv") {
@@ -72,8 +72,9 @@ export async function GET(request: Request, context: { params: Promise<{ entity:
 
 function exportHeaders(entity: string): string[] {
   if (entity === "heads") return ["name", "budget_rs", "spent_rs", "remaining_rs", "notes"];
+  if (entity === "subheads") return ["name", "expense_count", "spent_rs"];
   if (entity === "donors") return ["name", "type", "phone", "email", "notes", "pledged_rs", "donated_rs", "remaining_rs"];
-  return ["date", "head", "donor", "donor_type", "description", "vendor", "amount_rs", "cleared"];
+  return ["date", "head", "subhead", "donor", "donor_type", "description", "vendor", "amount_rs", "cleared"];
 }
 
 async function* exportBatches(entity: string, url: URL): AsyncGenerator<(string | number | null)[][]> {
@@ -89,6 +90,16 @@ async function* exportBatches(entity: string, url: URL): AsyncGenerator<(string 
         paisaToRupees(row.remainingPaisa).toFixed(2),
         row.notes ?? "",
       ]);
+      if (page >= pageCount(result.total)) return;
+      page += 1;
+    }
+  }
+  if (entity === "subheads") {
+    let page = 1;
+    while (true) {
+      const result = await listSubheadPage({ page, q: url.searchParams.get("q") ?? "" });
+      if (result.rows.length === 0) return;
+      yield result.rows.map((row) => [row.name, row.expenseCount, paisaToRupees(row.spentPaisa).toFixed(2)]);
       if (page >= pageCount(result.total)) return;
       page += 1;
     }
@@ -115,6 +126,7 @@ async function* exportBatches(entity: string, url: URL): AsyncGenerator<(string 
   }
   const filters = parseExpenseFilters({
     head: url.searchParams.get("head") ?? undefined,
+    subhead: url.searchParams.get("subhead") ?? undefined,
     donor: url.searchParams.get("donor") ?? undefined,
     cleared: url.searchParams.get("cleared") ?? undefined,
     from: url.searchParams.get("from") ?? undefined,
@@ -128,6 +140,7 @@ async function* exportBatches(entity: string, url: URL): AsyncGenerator<(string 
     yield rows.map((row) => [
       formatDisplayDate(row.expenseDate),
       row.headName,
+      row.subheadName ?? "",
       row.donorName,
       row.donorTypeName,
       row.description,

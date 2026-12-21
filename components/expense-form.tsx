@@ -16,6 +16,7 @@ export type ExpenseOption = { id: string; name: string };
 
 export type ExpenseInitial = {
   headId: string;
+  subheadId: string;
   donorId: string;
   donorName?: string;
   amount: string;
@@ -32,12 +33,14 @@ const initialState: ActionState = { error: null };
 export function ExpenseForm({
   action,
   heads,
+  subheads,
   initial,
   submitLabel,
   idempotent = false,
 }: {
   action: (state: ActionState, formData: FormData) => Promise<ActionState>;
   heads: ExpenseOption[];
+  subheads: ExpenseOption[];
   initial: ExpenseInitial;
   submitLabel: string;
   idempotent?: boolean;
@@ -46,6 +49,7 @@ export function ExpenseForm({
   const [requestId] = useState(() => crypto.randomUUID());
   const [errors, setErrors] = useState<FieldErrors>({});
   const [headId, setHeadId] = useState(initial.headId);
+  const [subheadId, setSubheadId] = useState(initial.subheadId);
   const [amount, setAmount] = useState(initial.amount);
   const [expenseDate, setExpenseDate] = useState(initial.expenseDate);
   const [description, setDescription] = useState(initial.description);
@@ -68,6 +72,7 @@ export function ExpenseForm({
         if (file && (!(picked instanceof File) || picked.size === 0)) formData.set("invoice", file);
         const found = expenseFieldErrors({
           headId: String(formData.get("headId") ?? ""),
+          subheadId: String(formData.get("subheadId") ?? ""),
           donorId: String(formData.get("donorId") ?? ""),
           amount: String(formData.get("amount") ?? ""),
           expenseDate: String(formData.get("expenseDate") ?? ""),
@@ -118,6 +123,26 @@ export function ExpenseForm({
           <InlineError message={errors.headId} />
         </div>
         <div className="grid gap-2">
+          <Label htmlFor="subheadId">Subhead</Label>
+          <select
+            id="subheadId"
+            name="subheadId"
+            value={subheadId}
+            onChange={(event) => setSubheadId(event.target.value)}
+            className="field"
+            aria-invalid={errors.subheadId ? true : undefined}
+          >
+            <option value="">No subhead</option>
+            {subheads.map((subhead) => (
+              <option key={subhead.id} value={subhead.id}>
+                {subhead.name}
+              </option>
+            ))}
+          </select>
+          <p className="text-xs text-muted-foreground">Optional. The type of work, such as Paint or Plumbing.</p>
+          <InlineError message={errors.subheadId} />
+        </div>
+        <div className="grid gap-2 sm:col-span-2">
           <RecordPicker
             name="donorId"
             kind="donors"

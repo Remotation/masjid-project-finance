@@ -1,4 +1,4 @@
-export const IMPORT_ENTITIES = ["heads", "donors", "expenses", "users"] as const;
+export const IMPORT_ENTITIES = ["heads", "subheads", "donors", "expenses", "users"] as const;
 export type ImportEntityName = (typeof IMPORT_ENTITIES)[number];
 
 export function isImportEntity(value: string): value is ImportEntityName {
@@ -12,6 +12,12 @@ export function templateFor(entity: ImportEntityName): { headers: string[]; exam
       example: ["Masjid", "20000000", ""],
     };
   }
+  if (entity === "subheads") {
+    return {
+      headers: ["name"],
+      example: ["Paint"],
+    };
+  }
   if (entity === "donors") {
     return {
       headers: ["name", "type", "phone", "email", "notes", "pledged_rs"],
@@ -20,8 +26,8 @@ export function templateFor(entity: ImportEntityName): { headers: string[]; exam
   }
   if (entity === "expenses") {
     return {
-      headers: ["date", "head", "donor", "description", "vendor", "amount_rs", "cleared"],
-      example: ["2026-12-07", "Masjid", "Example Donor", "Cement", "Vendor Co", "150000", "no"],
+      headers: ["date", "head", "subhead", "donor", "description", "vendor", "amount_rs", "cleared"],
+      example: ["2026-12-07", "Masjid", "Cement", "Example Donor", "Cement bags", "Vendor Co", "150000", "no"],
     };
   }
   return {
@@ -32,6 +38,7 @@ export function templateFor(entity: ImportEntityName): { headers: string[]; exam
 
 export function entityPath(entity: ImportEntityName): string {
   if (entity === "heads") return "/heads";
+  if (entity === "subheads") return "/subheads";
   if (entity === "donors") return "/donors";
   if (entity === "expenses") return "/expenses";
   return "/users";
@@ -39,6 +46,7 @@ export function entityPath(entity: ImportEntityName): string {
 
 export function entityTitle(entity: ImportEntityName): string {
   if (entity === "heads") return "Heads";
+  if (entity === "subheads") return "Subheads";
   if (entity === "donors") return "Donors";
   if (entity === "expenses") return "Expenses";
   return "Users";

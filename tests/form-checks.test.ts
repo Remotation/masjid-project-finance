@@ -17,6 +17,14 @@ describe("expense form checks", () => {
     assert.deepEqual(expenseFieldErrors(valid), {});
   });
 
+  it("allows a blank subhead and rejects a malformed one", () => {
+    assert.deepEqual(expenseFieldErrors({ ...valid, subheadId: "" }), {});
+    assert.equal(
+      expenseFieldErrors({ ...valid, subheadId: "paint" }).subheadId,
+      "Choose a subhead, or leave it blank."
+    );
+  });
+
   it("requires a head, a donor, a positive amount, a date, and a description", () => {
     const errors = expenseFieldErrors({
       ...valid,

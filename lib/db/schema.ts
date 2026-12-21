@@ -57,6 +57,21 @@ export const heads = pgTable("heads", {
     .notNull(),
 });
 
+/**
+ * A construction expense type (Cement, Paint, Plumbing, …).
+ * Shared across every head so sponsors can see what kind of work was paid for.
+ */
+export const subheads = pgTable("subheads", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
+    .defaultNow()
+    .notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
+    .defaultNow()
+    .notNull(),
+});
+
 /** A donor and the amount they have pledged. */
 export const donors = pgTable("donors", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -86,6 +101,8 @@ export const expenses = pgTable("expenses", {
   headId: uuid("head_id")
     .notNull()
     .references(() => heads.id),
+  /** Optional so expenses recorded before subheads stay valid. */
+  subheadId: uuid("subhead_id").references(() => subheads.id),
   donorId: uuid("donor_id")
     .notNull()
     .references(() => donors.id),

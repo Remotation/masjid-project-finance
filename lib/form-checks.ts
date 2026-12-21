@@ -20,6 +20,7 @@ export function invoiceFileError(file: File | null): string | null {
 
 export function expenseFieldErrors(input: {
   headId: string;
+  subheadId?: string;
   donorId: string;
   amount: string;
   expenseDate: string;
@@ -29,6 +30,7 @@ export function expenseFieldErrors(input: {
 }): FieldErrors {
   const errors: FieldErrors = {};
   if (!isUuid(input.headId)) errors.headId = "Choose a head.";
+  if (input.subheadId && !isUuid(input.subheadId)) errors.subheadId = "Choose a subhead, or leave it blank.";
   if (!isUuid(input.donorId)) errors.donorId = "Choose a donor.";
   const amount = parseRupeesToPaisa(input.amount, { allowZero: false });
   if (!amount.ok) errors.amount = amount.error;

@@ -47,10 +47,11 @@ export function reportSheets(
       {
         name: "Detail",
         titles,
-        headers: ["Head", "Date", "Donor", "Donor type", "Description", "Vendor", "Amount (Rs)", "Status"],
+        headers: ["Head", "Subhead", "Date", "Donor", "Donor type", "Description", "Vendor", "Amount (Rs)", "Status"],
         rows: groups.flatMap((group) => [
           ...group.lines.map((line) => [
             group.name,
+            line.subheadName ?? "",
             formatDisplayDate(line.date),
             line.donorName,
             line.donorTypeName,
@@ -59,7 +60,7 @@ export function reportSheets(
             paisaExport(line.amountPaisa),
             STATUS(line.cleared),
           ]),
-          ["Subtotal", "", "", "", group.name, "", paisaExport(group.spentPaisa), ""],
+          ["Subtotal", "", "", "", "", group.name, "", paisaExport(group.spentPaisa), ""],
         ]),
       },
     ];
@@ -78,19 +79,20 @@ export function reportSheets(
     {
       name: "Detail",
       titles,
-      headers: ["Donor", "Category", "Date", "Head", "Description", "Vendor", "Amount (Rs)", "Status"],
+      headers: ["Donor", "Category", "Date", "Head", "Subhead", "Description", "Vendor", "Amount (Rs)", "Status"],
       rows: groups.flatMap((group) => [
         ...group.lines.map((line) => [
           group.name,
           group.category ?? "",
           formatDisplayDate(line.date),
           line.headName,
+          line.subheadName ?? "",
           line.description,
           line.vendor ?? "",
           paisaExport(line.amountPaisa),
           STATUS(line.cleared),
         ]),
-        ["Subtotal", group.category ?? "", "", group.name, "", "", paisaExport(group.spentPaisa), ""],
+        ["Subtotal", group.category ?? "", "", group.name, "", "", "", paisaExport(group.spentPaisa), ""],
       ]),
     },
   ];
@@ -107,13 +109,14 @@ export function reportTitles(input: {
 
 export function filterLabel(
   filters: ReportFilters,
-  names: { head?: string; donor?: string; type?: string },
+  names: { head?: string; subhead?: string; donor?: string; type?: string },
   options?: { includeCategory?: boolean }
 ): string {
   const head = filters.headId ? (names.head ?? "Selected head") : "All heads";
+  const subhead = filters.subheadId ? (names.subhead ?? "Selected subhead") : "All subheads";
   const donor = filters.donorId ? (names.donor ?? "Selected donor") : "All donors";
   const status = filters.status === "cleared" ? "Cleared" : filters.status === "uncleared" ? "Not cleared" : "All statuses";
-  const parts = [`Head: ${head}`, `Donor: ${donor}`, `Status: ${status}`];
+  const parts = [`Head: ${head}`, `Subhead: ${subhead}`, `Donor: ${donor}`, `Status: ${status}`];
   if (options?.includeCategory) {
     parts.push(`Category: ${filters.donorTypeId ? (names.type ?? "Selected category") : "All categories"}`);
   }

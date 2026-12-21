@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { eq } from "drizzle-orm";
 import { loadEnvFile } from "../lib/database-url";
 import { db } from "../lib/db";
-import { donorTypes, donors, expenses, heads } from "../lib/db/schema";
+import { donorTypes, donors, expenses, heads, subheads } from "../lib/db/schema";
 import { donorWiseReport, headWiseReport } from "../lib/reports";
 import type { ReportFilters } from "../lib/report-model";
 
@@ -35,6 +35,10 @@ describe("report aggregation queries", () => {
       .insert(donors)
       .values({ name: `Report donor ${stamp}`, donorTypeId: type.id, pledgedPaisa: 80_000 })
       .returning({ id: donors.id });
+    const [subhead] = await db
+      .insert(subheads)
+      .values({ name: `Report subhead ${stamp}` })
+      .returning({ id: subheads.id });
 
     try {
       await db.insert(expenses).values([
@@ -52,6 +56,7 @@ describe("report aggregation queries", () => {
           amountPaisa: 20_000,
           expenseDate: "2026-12-02",
           description: "Cleared in December",
+          subheadId: subhead.id,
           cleared: true,
         },
         {
@@ -106,11 +111,22 @@ describe("report aggregation queries", () => {
       assert.equal(allTime.groups[0].spentPaisa, 35_000);
       assert.equal(allTime.groups[0].remainingPaisa, 65_000);
       assert.equal(allTime.groups[0].lines.length, 3);
+
+      const bySubhead = await headWiseReport({ ...december, headId: head.id, subheadId: subhead.id });
+      assert.equal(bySubhead.groups.length, 1);
+      assert.equal(bySubhead.groups[0].spentPaisa, 20_000);
+      assert.equal(bySubhead.groups[0].lines.length, 1);
+      assert.equal(bySubhead.groups[0].lines[0]?.subheadName, `Report subhead ${stamp}`);
+
+      const donorBySubhead = await donorWiseReport({ ...december, donorId: donor.id, subheadId: subhead.id });
+      assert.equal(donorBySubhead.groups[0].spentPaisa, 20_000);
+      assert.equal(donorBySubhead.groups[0].lines[0]?.subheadName, `Report subhead ${stamp}`);
     } finally {
       await db.delete(expenses).where(eq(expenses.donorId, donor.id));
       await db.delete(donors).where(eq(donors.id, donor.id));
       await db.delete(heads).where(eq(heads.id, head.id));
       await db.delete(heads).where(eq(heads.id, idleHead.id));
+      await db.delete(subheads).where(eq(subheads.id, subhead.id));
       await db.delete(donorTypes).where(eq(donorTypes.id, type.id));
     }
   });

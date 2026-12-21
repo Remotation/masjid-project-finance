@@ -13,7 +13,7 @@ import { deleteExpense, toggleCleared } from "@/lib/actions";
 import { formatDisplayDate } from "@/lib/dates";
 import { filtersToQuery, parseExpenseFilters } from "@/lib/filters";
 import { LIST_PAGE_SIZE, parsePage, searchTerm, sortDir } from "@/lib/paging";
-import { listExpensePage, listHeadChoices, lookupChoice } from "@/lib/queries";
+import { listExpensePage, listHeadChoices, listSubheadChoices, lookupChoice } from "@/lib/queries";
 
 export const metadata = { title: "Expenses" };
 
@@ -27,9 +27,10 @@ export default async function ExpensesPage({
   const q = searchTerm(params.q);
   const sort = one(params.sort) === "amount" ? "amount" : "date";
   const dir = sortDir(params.dir);
-  const [result, heads, donorName] = await Promise.all([
+  const [result, heads, subheads, donorName] = await Promise.all([
     listExpensePage(filters, { page: parsePage(params.page), q, sort, dir }),
     listHeadChoices(),
+    listSubheadChoices(),
     filters.donorId ? lookupChoice("donors", filters.donorId) : Promise.resolve(undefined),
   ]);
   const rows = result.rows;
@@ -45,7 +46,7 @@ export default async function ExpensesPage({
       <PageHeader
         eyebrow="Ledger"
         title="Expenses"
-        lede="Each expense is charged to one head and funded by one donor. Clearing an invoice marks it paid. It still counts against the budget and the pledge either way."
+        lede="Each expense is charged to one head, can be tagged with a subhead, and is funded by one donor. Clearing an invoice marks it paid. It still counts against the budget and the pledge either way."
         action={
           <Button asChild>
             <Link href="/expenses/new" prefetch={false}>Add expense</Link>
@@ -63,6 +64,17 @@ export default async function ExpensesPage({
             {heads.map((head) => (
               <option key={head.id} value={head.id}>
                 {head.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="grid gap-1 text-sm">
+          <span className="font-medium">Subhead</span>
+          <select name="subhead" defaultValue={filters.subheadId ?? ""} className="field">
+            <option value="">All subheads</option>
+            {subheads.map((subhead) => (
+              <option key={subhead.id} value={subhead.id}>
+                {subhead.name}
               </option>
             ))}
           </select>
@@ -123,7 +135,8 @@ export default async function ExpensesPage({
                   </div>
                   <p className="mt-1 text-sm text-muted-foreground">
                     {formatDisplayDate(row.expenseDate)}
-                    {row.vendor ? ` · ${row.vendor}` : ""} · {row.headName} · {row.donorName} ({row.donorTypeName})
+                    {row.vendor ? ` · ${row.vendor}` : ""} · {row.headName}
+                    {row.subheadName ? ` · ${row.subheadName}` : ""} · {row.donorName} ({row.donorTypeName})
                   </p>
                   {row.invoiceName ? (
                     <p className="mt-2 text-sm">

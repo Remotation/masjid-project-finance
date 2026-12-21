@@ -1,6 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
-import { BarChart3, HandCoins, Landmark, LayoutDashboard, Receipt, Users } from "lucide-react";
+import { BarChart3, HandCoins, Landmark, LayoutDashboard, Receipt, Tags, Users } from "lucide-react";
 import { NavLink } from "@/components/nav-link";
 import { SignOutButton } from "@/components/sign-out-button";
 import type { AppRole } from "@/lib/access";
@@ -10,10 +10,13 @@ function linksFor(role: AppRole) {
   const links = [
     { href: "/", label: "Overview", icon: LayoutDashboard },
     { href: "/heads", label: "Heads", icon: Landmark },
+  ];
+  if (role === "admin") links.push({ href: "/subheads", label: "Subheads", icon: Tags });
+  links.push(
     { href: "/donors", label: "Donors", icon: HandCoins },
     { href: "/expenses", label: "Expenses", icon: Receipt },
-    { href: "/reports", label: "Reports", icon: BarChart3 },
-  ];
+    { href: "/reports", label: "Reports", icon: BarChart3 }
+  );
   if (role === "admin") links.push({ href: "/users", label: "Users", icon: Users });
   if (role === "donor") return [];
   return links;

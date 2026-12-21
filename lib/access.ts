@@ -35,7 +35,7 @@ export function canViewReports(role: AppRole): boolean {
   return role === "admin" || role === "user";
 }
 
-export type ImportEntity = "heads" | "donors" | "expenses" | "users";
+export type ImportEntity = "heads" | "subheads" | "donors" | "expenses" | "users";
 
 export function canImport(role: AppRole, entity: ImportEntity): boolean {
   if (entity === "expenses") return canEnterExpenses(role);
@@ -43,7 +43,7 @@ export function canImport(role: AppRole, entity: ImportEntity): boolean {
 }
 
 export function canExport(role: AppRole, entity: ImportEntity): boolean {
-  if (entity === "users") return canManageBooks(role);
+  if (entity === "users" || entity === "subheads") return canManageBooks(role);
   return canEnterExpenses(role);
 }
 

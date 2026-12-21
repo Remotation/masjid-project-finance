@@ -37,6 +37,7 @@ export function ReportScreen({
   assignedLabel,
   activityLabel = "Spent",
   heads,
+  subheads,
   donorName,
   types,
 }: {
@@ -52,6 +53,7 @@ export function ReportScreen({
   assignedLabel: "Budget" | "Pledged";
   activityLabel?: "Spent" | "Donated";
   heads: Choice[];
+  subheads: Choice[];
   donorName?: string;
   types: Choice[];
 }) {
@@ -113,6 +115,17 @@ export function ReportScreen({
               {heads.map((head) => (
                 <option key={head.id} value={head.id}>
                   {head.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="grid gap-1 text-sm">
+            <span className="font-medium">Subhead</span>
+            <select name="subhead" defaultValue={filters.subheadId ?? ""} className="field">
+              <option value="">All subheads</option>
+              {subheads.map((subhead) => (
+                <option key={subhead.id} value={subhead.id}>
+                  {subhead.name}
                 </option>
               ))}
             </select>
@@ -204,6 +217,7 @@ export function ReportScreen({
                       <TableRow>
                         <TableHead>Date</TableHead>
                         <TableHead>{kind === "heads" ? "Donor" : "Head"}</TableHead>
+                        <TableHead>Subhead</TableHead>
                         <TableHead>Description</TableHead>
                         <TableHead className="text-right">Amount</TableHead>
                         <TableHead>Status</TableHead>
@@ -218,6 +232,7 @@ export function ReportScreen({
                             <div>{kind === "heads" ? line.donorName : line.headName}</div>
                             {kind === "heads" ? <div className="text-xs text-muted-foreground">{line.donorTypeName}</div> : null}
                           </TableCell>
+                          <TableCell>{line.subheadName ?? "—"}</TableCell>
                           <TableCell>
                             <div>{line.description}</div>
                             {line.vendor ? <div className="text-xs text-muted-foreground">{line.vendor}</div> : null}
@@ -270,6 +285,7 @@ export function ReportScreen({
                     <TableRow>
                       <TableHead>Date</TableHead>
                       <TableHead>{kind === "heads" ? "Head / donor" : "Donor / head"}</TableHead>
+                      <TableHead>Subhead</TableHead>
                       <TableHead>Description</TableHead>
                       <TableHead className="text-right">Amount</TableHead>
                       <TableHead>Status</TableHead>
@@ -284,6 +300,7 @@ export function ReportScreen({
                           <div>{kind === "heads" ? line.headName : line.donorName}</div>
                           <div className="text-xs text-muted-foreground">{kind === "heads" ? line.donorName : line.headName}</div>
                         </TableCell>
+                        <TableCell>{line.subheadName ?? "—"}</TableCell>
                         <TableCell>
                           <div>{line.description}</div>
                           {line.vendor ? <div className="text-xs text-muted-foreground">{line.vendor}</div> : null}

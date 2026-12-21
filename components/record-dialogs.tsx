@@ -15,13 +15,14 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { createHead, updateHead, createDonor, updateDonor } from "@/lib/actions";
+import { createHead, updateHead, createDonor, updateDonor, createSubhead, updateSubhead } from "@/lib/actions";
 import { moneyFieldError, requiredText, type FieldErrors } from "@/lib/form-checks";
 import { paisaToInput } from "@/lib/money";
 import { usernameError } from "@/lib/usernames";
 import { createUser, updateUser } from "@/lib/user-actions";
 
 const HEAD_WARNING = "Are you sure? This head's name and budget appear in all reports.";
+const SUBHEAD_WARNING = "Are you sure? This subhead's name appears on expenses and in all reports.";
 const DONOR_WARNING = "Are you sure? This donor's name, type, and pledge appear in all reports.";
 const USER_WARNING = "Are you sure? This changes the person's access to the accounts.";
 
@@ -80,6 +81,62 @@ export function EditHeadDialog({
             label="Assigned budget (PKR)"
             defaultValue={paisaToInput(head.budgetPaisa)}
           />
+        </ConfirmSaveForm>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function AddSubheadDialog() {
+  return (
+    <Dialog>
+      <DialogTrigger className={buttonVariants()}>Add subhead</DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Add a subhead</DialogTitle>
+          <DialogDescription>A subhead is the type of work or invoice, such as Paint or Plumbing.</DialogDescription>
+        </DialogHeader>
+        <ManualForm action={createSubhead} className="grid gap-4" validate={validateSubhead}>
+          {(pending, errors) => (
+            <>
+              <div className="grid gap-2">
+                <Label htmlFor="new-subhead-name">Name</Label>
+                <Input id="new-subhead-name" name="name" maxLength={120} className="h-11" />
+                <InlineError message={errors.name} />
+              </div>
+              <Button type="submit" className="h-11" disabled={pending} loading={pending} loadingText="Saving...">
+                Save subhead
+              </Button>
+            </>
+          )}
+        </ManualForm>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function EditSubheadDialog({ subhead }: { subhead: { id: string; name: string } }) {
+  return (
+    <Dialog>
+      <DialogTrigger className={buttonVariants({ variant: "outline", size: "sm" })}>Edit</DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Edit {subhead.name}</DialogTitle>
+          <DialogDescription>Saving asks you to confirm, because expenses and reports use this name.</DialogDescription>
+        </DialogHeader>
+        <ConfirmSaveForm action={updateSubhead} validate={validateSubhead} warning={SUBHEAD_WARNING} submitLabel="Yes, save subhead">
+          <input type="hidden" name="id" value={subhead.id} />
+          <div className="grid gap-2">
+            <Label htmlFor={`subhead-name-${subhead.id}`}>Name</Label>
+            <Input
+              id={`subhead-name-${subhead.id}`}
+              name="name"
+              required
+              defaultValue={subhead.name}
+              maxLength={120}
+              className="h-11"
+            />
+          </div>
         </ConfirmSaveForm>
       </DialogContent>
     </Dialog>
@@ -327,6 +384,13 @@ function validateHead(formData: FormData): FieldErrors {
   if (name) errors.name = name;
   const budget = moneyFieldError(String(formData.get("budget") ?? ""), true);
   if (budget) errors.budget = budget;
+  return errors;
+}
+
+function validateSubhead(formData: FormData): FieldErrors {
+  const errors: FieldErrors = {};
+  const name = requiredText(String(formData.get("name") ?? ""), "Enter a subhead name.");
+  if (name) errors.name = name;
   return errors;
 }
 

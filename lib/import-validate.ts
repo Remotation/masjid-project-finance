@@ -14,6 +14,7 @@ export type KnownUser = {
 
 export type ImportContext = {
   heads: Named[];
+  subheads: Named[];
   donors: Named[];
   types: Named[];
   users: KnownUser[];
@@ -32,6 +33,8 @@ export type ImportPreviewRow = {
 export type ImportChange =
   | { entity: "heads"; action: "create"; name: string; budgetPaisa: number; notes: string | null }
   | { entity: "heads"; action: "update"; id: string; name: string; budgetPaisa: number; notes: string | null }
+  | { entity: "subheads"; action: "create"; name: string }
+  | { entity: "subheads"; action: "update"; id: string; name: string }
   | {
       entity: "donors";
       action: "create";
@@ -59,8 +62,10 @@ export type ImportChange =
       entity: "expenses";
       action: "create";
       headId: string;
+      subheadId: string | null;
       donorId: string;
       headName: string;
+      subheadName: string | null;
       donorName: string;
       expenseDate: string;
       description: string;
@@ -155,20 +160,50 @@ function activeAdminCount(users: KnownUser[], exceptId?: string): number {
 }
 
 export function validateRecords(
-  entity: "heads" | "donors" | "expenses" | "users",
+  entity: "heads" | "subheads" | "donors" | "expenses" | "users",
   records: Record<string, string>[],
   context: ImportContext
 ): ImportPreviewRow[] {
   const heads = context.heads.map((row) => ({ ...row }));
+  const subheads = context.subheads.map((row) => ({ ...row }));
   const donors = context.donors.map((row) => ({ ...row }));
   const users = context.users.map((row) => ({ ...row }));
   return records.map((record, index) => {
     const row = index + 2;
     if (entity === "heads") return validateHead(row, record, heads);
+    if (entity === "subheads") return validateSubhead(row, record, subheads);
     if (entity === "donors") return validateDonor(row, record, donors, context.types);
-    if (entity === "expenses") return validateExpense(row, record, heads, donors);
+    if (entity === "expenses") return validateExpense(row, record, heads, subheads, donors);
     return validateUser(row, record, users, context.actorId);
   });
+}
+
+function validateSubhead(row: number, record: Record<string, string>, subheads: Named[]): ImportPreviewRow {
+  const name = field(record, "name");
+  const summary = name || `Row ${row}`;
+  if (!name || name.length > 120) return errorRow(row, summary, "Enter a subhead name of at most 120 characters.");
+  const matches = findByName(subheads, name);
+  if (matches.length > 1) return errorRow(row, name, "More than one subhead already uses this name.");
+  if (matches.length === 1) {
+    matches[0].name = name;
+    return {
+      row,
+      status: "ok",
+      action: "update",
+      summary: name,
+      message: "Updates the existing subhead name.",
+      change: { entity: "subheads", action: "update", id: matches[0].id, name },
+    };
+  }
+  subheads.push({ id: `new-subhead-${row}`, name });
+  return {
+    row,
+    status: "ok",
+    action: "create",
+    summary: name,
+    message: "Creates a new subhead.",
+    change: { entity: "subheads", action: "create", name },
+  };
 }
 
 function validateHead(row: number, record: Record<string, string>, heads: Named[]): ImportPreviewRow {
@@ -263,15 +298,22 @@ function validateExpense(
   row: number,
   record: Record<string, string>,
   heads: Named[],
+  subheads: Named[],
   donors: Named[]
 ): ImportPreviewRow {
   const description = field(record, "description");
   const summary = description || `Row ${row}`;
   const headName = field(record, "head");
+  const subheadName = field(record, "subhead");
   const donorName = field(record, "donor");
   const headsMatched = findByName(heads, headName);
   if (!headName || headsMatched.length === 0) return errorRow(row, summary, `No head is named "${headName || "(blank)"}".`);
   if (headsMatched.length > 1) return errorRow(row, summary, `More than one head is named "${headName}".`);
+  const subheadsMatched = subheadName ? findByName(subheads, subheadName) : [];
+  if (subheadName && subheadsMatched.length === 0) {
+    return errorRow(row, summary, `No subhead is named "${subheadName}".`);
+  }
+  if (subheadsMatched.length > 1) return errorRow(row, summary, `More than one subhead is named "${subheadName}".`);
   const donorsMatched = findByName(donors, donorName);
   if (!donorName || donorsMatched.length === 0) return errorRow(row, summary, `No donor is named "${donorName || "(blank)"}".`);
   if (donorsMatched.length > 1) return errorRow(row, summary, `More than one donor is named "${donorName}".`);
@@ -288,14 +330,16 @@ function validateExpense(
     row,
     status: "ok",
     action: "create",
-    summary: `${description} · ${headName} · ${donorName}`,
+    summary: `${description} · ${headName}${subheadsMatched[0] ? ` · ${subheadsMatched[0].name}` : ""} · ${donorName}`,
     message: "Creates an expense. Invoice files are not imported from the spreadsheet.",
     change: {
       entity: "expenses",
       action: "create",
       headId: headsMatched[0].id,
+      subheadId: subheadsMatched[0]?.id ?? null,
       donorId: donorsMatched[0].id,
       headName: headsMatched[0].name,
+      subheadName: subheadsMatched[0]?.name ?? null,
       donorName: donorsMatched[0].name,
       expenseDate,
       description,

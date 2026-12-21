@@ -30,6 +30,7 @@ export type ReportFilters = {
   from?: string;
   to?: string;
   headId?: string;
+  subheadId?: string;
   donorId?: string;
   donorTypeId?: string;
   status: ReportStatus;
@@ -44,6 +45,8 @@ export type ReportLine = {
   vendor: string | null;
   headId: string;
   headName: string;
+  subheadId: string | null;
+  subheadName: string | null;
   donorId: string;
   donorName: string;
   donorTypeName: string;
@@ -136,6 +139,7 @@ export function matchingPreset(from: string | undefined, to: string | undefined,
 
 export function parseReportFilters(params: SearchParams, today: string): ReportFilters {
   const headRaw = one(params.head);
+  const subheadRaw = one(params.subhead);
   const donorRaw = one(params.donor);
   const typeRaw = one(params.type);
   const statusRaw = one(params.status);
@@ -151,6 +155,7 @@ export function parseReportFilters(params: SearchParams, today: string): ReportF
   const status: ReportStatus = statusRaw === "cleared" || statusRaw === "uncleared" ? statusRaw : "all";
   const shared = {
     headId: isUuid(headRaw) ? headRaw : undefined,
+    subheadId: isUuid(subheadRaw) ? subheadRaw : undefined,
     donorId: isUuid(donorRaw) ? donorRaw : undefined,
     donorTypeId: isUuid(typeRaw) ? typeRaw : undefined,
     status,
@@ -177,6 +182,7 @@ export function reportSearchParams(filters: ReportFilters): URLSearchParams {
   if (filters.from) params.set("from", filters.from);
   if (filters.to) params.set("to", filters.to);
   if (filters.headId) params.set("head", filters.headId);
+  if (filters.subheadId) params.set("subhead", filters.subheadId);
   if (filters.donorId) params.set("donor", filters.donorId);
   if (filters.donorTypeId) params.set("type", filters.donorTypeId);
   if (filters.status !== "all") params.set("status", filters.status);
@@ -229,11 +235,11 @@ export function paisaExport(paisa: number): number {
 }
 
 export function showIdleHeads(filters: ReportFilters): boolean {
-  return !filters.donorId && filters.status === "all";
+  return !filters.donorId && !filters.subheadId && filters.status === "all";
 }
 
 export function showIdleDonors(filters: ReportFilters): boolean {
-  return !filters.headId && filters.status === "all";
+  return !filters.headId && !filters.subheadId && filters.status === "all";
 }
 
 /** Karachi wall time for the report header. */
