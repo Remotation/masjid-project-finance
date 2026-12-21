@@ -9,6 +9,7 @@ import { usernameError } from "../lib/usernames";
 const context: ImportContext = {
   actorId: "admin-1",
   heads: [{ id: "head-masjid", name: "Masjid" }],
+  subheads: [{ id: "subhead-cement", name: "Cement" }],
   donors: [{ id: "donor-1", name: "Fatima Trust" }],
   types: [
     { id: "type-inkind", name: "In-kind donor" },
@@ -23,6 +24,8 @@ describe("roles", () => {
     assert.equal(canManageBooks("user"), false);
     assert.equal(canImport("user", "expenses"), true);
     assert.equal(canImport("user", "heads"), false);
+    assert.equal(canImport("user", "subheads"), false);
+    assert.equal(canExport("user", "subheads"), false);
     assert.equal(canImport("user", "donors"), false);
     assert.equal(canImport("user", "users"), false);
     assert.equal(canExport("user", "expenses"), true);
@@ -33,6 +36,8 @@ describe("roles", () => {
   it("gives admins the books and keeps donor logins out of data entry", () => {
     assert.equal(canManageBooks("admin"), true);
     assert.equal(canImport("admin", "users"), true);
+    assert.equal(canImport("admin", "subheads"), true);
+    assert.equal(canExport("admin", "subheads"), true);
     assert.equal(canEnterExpenses("donor"), false);
     assert.equal(canManageBooks("donor"), false);
     assert.equal(canViewReports("admin"), true);
@@ -88,6 +93,7 @@ describe("imports", () => {
         {
           date: "2026-12-07",
           head: "masjid",
+          subhead: "cement",
           donor: "Fatima Trust",
           description: "Cement",
           vendor: "Yard",
@@ -107,8 +113,55 @@ describe("imports", () => {
     );
     assert.equal(rows[0].status, "ok");
     assert.equal(rows[0].change && rows[0].change.entity === "expenses" && rows[0].change.headId, "head-masjid");
+    assert.equal(rows[0].change && rows[0].change.entity === "expenses" && rows[0].change.subheadId, "subhead-cement");
     assert.equal(rows[1].status, "error");
     assert.match(rows[1].message, /Missing Hall/);
+  });
+
+  it("accepts an expense with no subhead and rejects an unknown subhead", () => {
+    const [blank, missing] = validateRecords(
+      "expenses",
+      [
+        {
+          date: "2026-12-07",
+          head: "Masjid",
+          donor: "Fatima Trust",
+          description: "Legacy invoice",
+          amount_rs: "1500",
+          cleared: "no",
+        },
+        {
+          date: "2026-12-07",
+          head: "Masjid",
+          subhead: "Marble",
+          donor: "Fatima Trust",
+          description: "Unknown type",
+          amount_rs: "1500",
+          cleared: "no",
+        },
+      ],
+      context
+    );
+    assert.equal(blank.status, "ok");
+    assert.equal(blank.change && blank.change.entity === "expenses" && blank.change.subheadId, null);
+    assert.equal(missing.status, "error");
+    assert.match(missing.message, /Marble/);
+  });
+
+  it("creates a subhead and updates one that already exists", () => {
+    const [created, updated] = validateRecords(
+      "subheads",
+      [{ name: "Scaffolding" }, { name: "cement" }],
+      context
+    );
+    assert.equal(created.status, "ok");
+    assert.equal(created.action, "create");
+    assert.equal(updated.status, "ok");
+    assert.equal(updated.action, "update");
+    assert.equal(
+      updated.change && updated.change.entity === "subheads" && updated.change.action === "update" && updated.change.id,
+      "subhead-cement"
+    );
   });
 
   it("parses quoted CSV cells", () => {

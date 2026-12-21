@@ -14,5 +14,32 @@ export const SEEDED_HEADS: { name: string; budgetRupees: number; sortOrder: numb
   { name: "Offices", budgetRupees: 0, sortOrder: 6 },
 ];
 
+/**
+ * Opening construction subheads. Seed inserts a name only when it is missing,
+ * so a later rename in the app is left alone.
+ */
+export const SEEDED_SUBHEADS = [
+  "Cement",
+  "Concrete",
+  "Building Blocks & Bricks",
+  "Steel & Rebar",
+  "Sand & Aggregate",
+  "Paint",
+  "Electrical",
+  "Plumbing",
+  "Tiles & Flooring",
+  "Plastering & Masonry",
+  "Woodwork & Carpentry",
+  "Doors & Windows",
+  "Glass & Aluminum",
+  "Waterproofing",
+  "HVAC & Air Conditioning",
+  "Fixtures & Fittings",
+  "Excavation & Earthwork",
+  "Labor & Contractor",
+  "Finishing & Decoration",
+  "Miscellaneous",
+] as const;
+
 export const APP_NAME = "Masjid Project Finance";
 export const ORG_NAME = "Qutbi Masjid";

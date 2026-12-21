@@ -3,13 +3,13 @@
 import bcrypt from "bcryptjs";
 import { sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { refreshDonors, refreshHeads } from "@/lib/cache-tags";
+import { refreshDonors, refreshHeads, refreshSubheads } from "@/lib/cache-tags";
 import { redirect } from "next/navigation";
 import { canImport, isAppRole } from "@/lib/access";
 import { requireFreshAdmin, requireFreshUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { isUniqueViolation } from "@/lib/db/errors";
-import { donorTypes, donors, expenses, heads, users } from "@/lib/db/schema";
+import { donorTypes, donors, expenses, heads, subheads, users } from "@/lib/db/schema";
 import type { ImportChange, ImportContext, ImportPreviewRow } from "@/lib/import-validate";
 import { validateRecords } from "@/lib/import-validate";
 import { entityPath, isImportEntity, type ImportEntityName } from "@/lib/import-templates";
@@ -41,14 +41,16 @@ function publish(row: ImportPreviewRow): PublicImportRow {
 }
 
 async function loadContext(actorId: string, tx: Pick<typeof db, "select"> = db): Promise<ImportContext> {
-  const [headRows, donorRows, typeRows, userRows] = await Promise.all([
+  const [headRows, subheadRows, donorRows, typeRows, userRows] = await Promise.all([
     tx.select({ id: heads.id, name: heads.name }).from(heads),
+    tx.select({ id: subheads.id, name: subheads.name }).from(subheads),
     tx.select({ id: donors.id, name: donors.name }).from(donors),
     tx.select({ id: donorTypes.id, name: donorTypes.name }).from(donorTypes),
     tx.select({ id: users.id, username: users.username, role: users.role, active: users.active }).from(users),
   ]);
   return {
     heads: headRows,
+    subheads: subheadRows,
     donors: donorRows,
     types: typeRows,
     actorId,
@@ -72,6 +74,17 @@ async function applyChange(change: ImportChange, tx: typeof db) {
       .update(heads)
       .set({ name: change.name, budgetPaisa: change.budgetPaisa, notes: change.notes, updatedAt: new Date() })
       .where(sql`${heads.id} = ${change.id}`);
+    return;
+  }
+  if (change.entity === "subheads" && change.action === "create") {
+    await tx.insert(subheads).values({ name: change.name });
+    return;
+  }
+  if (change.entity === "subheads" && change.action === "update") {
+    await tx
+      .update(subheads)
+      .set({ name: change.name, updatedAt: new Date() })
+      .where(sql`${subheads.id} = ${change.id}`);
     return;
   }
   if (change.entity === "donors" && change.action === "create") {
@@ -103,6 +116,7 @@ async function applyChange(change: ImportChange, tx: typeof db) {
   if (change.entity === "expenses") {
     await tx.insert(expenses).values({
       headId: change.headId,
+      subheadId: change.subheadId,
       donorId: change.donorId,
       amountPaisa: change.amountPaisa,
       expenseDate: change.expenseDate,
@@ -200,10 +214,12 @@ export async function importFile(
 
   revalidatePath("/");
   revalidatePath("/heads");
+  revalidatePath("/subheads");
   revalidatePath("/donors");
   revalidatePath("/expenses");
   revalidatePath("/users");
   refreshHeads();
+  refreshSubheads();
   refreshDonors();
   redirect(`${entityPath(entity as ImportEntityName)}?saved=imported&count=${applied}`);
 }

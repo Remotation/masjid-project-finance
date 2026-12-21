@@ -3,7 +3,7 @@ import { and, asc, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 import type { AppRole } from "@/lib/access";
 import { isAppRole } from "@/lib/access";
 import { db } from "@/lib/db";
-import { donorTypes, donors, expenses, heads, users } from "@/lib/db/schema";
+import { donorTypes, donors, expenses, heads, subheads, users } from "@/lib/db/schema";
 import { asMoney, budgetPosition, pledgePosition } from "@/lib/finance";
 import type { ExpenseFilters } from "@/lib/filters";
 import { clampPage, likePattern, LIST_PAGE_SIZE, pageOffset } from "@/lib/paging";
@@ -20,6 +20,13 @@ export type HeadRow = {
 };
 
 export type DonorTypeRow = { id: string; name: string };
+
+export type SubheadRow = {
+  id: string;
+  name: string;
+  expenseCount: number;
+  spentPaisa: number;
+};
 
 export type DonorRow = {
   id: string;
@@ -48,8 +55,10 @@ export type UserRow = {
 export type ExpenseListRow = {
   id: string;
   headId: string;
+  subheadId: string | null;
   donorId: string;
   headName: string;
+  subheadName: string | null;
   donorName: string;
   donorTypeName: string;
   amountPaisa: number;
@@ -85,6 +94,16 @@ export const listHeadChoices = unstable_cache(
   { tags: ["heads"], revalidate: 300 }
 );
 
+export const listSubheadChoices = unstable_cache(
+  async () =>
+    db
+      .select({ id: subheads.id, name: subheads.name })
+      .from(subheads)
+      .orderBy(asc(subheads.name)),
+  ["subhead-choices"],
+  { tags: ["subheads"], revalidate: 300 }
+);
+
 export async function searchChoices(kind: "heads" | "donors", term: string, limit = 20) {
   const pattern = term ? likePattern(term) : "";
   if (kind === "heads") {
@@ -103,9 +122,13 @@ export async function searchChoices(kind: "heads" | "donors", term: string, limi
     .limit(limit);
 }
 
-export async function lookupChoice(kind: "heads" | "donors", id: string) {
+export async function lookupChoice(kind: "heads" | "donors" | "subheads", id: string) {
   if (kind === "heads") {
     const [row] = await db.select({ name: heads.name }).from(heads).where(eq(heads.id, id)).limit(1);
+    return row?.name;
+  }
+  if (kind === "subheads") {
+    const [row] = await db.select({ name: subheads.name }).from(subheads).where(eq(subheads.id, id)).limit(1);
     return row?.name;
   }
   const [row] = await db.select({ name: donors.name }).from(donors).where(eq(donors.id, id)).limit(1);
@@ -253,6 +276,7 @@ export async function getDashboard(): Promise<DashboardData> {
 function expenseWhere(filters: ExpenseFilters, q = "") {
   const conditions = [];
   if (filters.headId) conditions.push(eq(expenses.headId, filters.headId));
+  if (filters.subheadId) conditions.push(eq(expenses.subheadId, filters.subheadId));
   if (filters.donorId) conditions.push(eq(expenses.donorId, filters.donorId));
   if (filters.cleared === "cleared") conditions.push(eq(expenses.cleared, true));
   if (filters.cleared === "uncleared") conditions.push(eq(expenses.cleared, false));
@@ -281,6 +305,7 @@ const expenseFrom = () =>
     .select(expenseSelection)
     .from(expenses)
     .innerJoin(heads, eq(expenses.headId, heads.id))
+    .leftJoin(subheads, eq(expenses.subheadId, subheads.id))
     .innerJoin(donors, eq(expenses.donorId, donors.id))
     .innerJoin(donorTypes, eq(donors.donorTypeId, donorTypes.id));
 
@@ -311,8 +336,10 @@ export async function expenseBatch(filters: ExpenseFilters, offset: number, limi
 const expenseSelection = {
   id: expenses.id,
   headId: expenses.headId,
+  subheadId: expenses.subheadId,
   donorId: expenses.donorId,
   headName: heads.name,
+  subheadName: subheads.name,
   donorName: donors.name,
   donorTypeName: donorTypes.name,
   amountPaisa: expenses.amountPaisa,
@@ -375,6 +402,48 @@ export async function listHeadPage(input: { page: number; q?: string; sort?: "na
       spentPaisa,
       remainingPaisa: position.remainingPaisa,
       over: position.over,
+    });
+  }
+  return { rows, total, page };
+}
+
+export async function listSubheadPage(input: { page: number; q?: string; dir?: "asc" | "desc" }) {
+  const q = input.q ?? "";
+  const where = q ? sql`${subheads.name} ilike ${likePattern(q)} escape '\\'` : undefined;
+  const [countRow] = await db.select({ count: sql<string>`count(*)::text` }).from(subheads).where(where);
+  const total = Number(countRow?.count ?? 0);
+  const page = clampPage(input.page, total);
+  const order = input.dir === "desc" ? desc(subheads.name) : asc(subheads.name);
+  const idRows = await db
+    .select({ id: subheads.id })
+    .from(subheads)
+    .where(where)
+    .orderBy(order, asc(subheads.id))
+    .limit(LIST_PAGE_SIZE)
+    .offset(pageOffset(page));
+  if (idRows.length === 0) return { rows: [] as SubheadRow[], total, page };
+  const ids = idRows.map((row) => row.id);
+  const detail = await db
+    .select({
+      id: subheads.id,
+      name: subheads.name,
+      expenseCount: sql<string>`count(${expenses.id})::text`,
+      spent: sql<string>`coalesce(sum(${expenses.amountPaisa}), 0)::text`,
+    })
+    .from(subheads)
+    .leftJoin(expenses, eq(expenses.subheadId, subheads.id))
+    .where(inArray(subheads.id, ids))
+    .groupBy(subheads.id);
+  const byId = new Map(detail.map((row) => [row.id, row]));
+  const rows: SubheadRow[] = [];
+  for (const id of ids) {
+    const row = byId.get(id);
+    if (!row) continue;
+    rows.push({
+      id: row.id,
+      name: row.name,
+      expenseCount: Number(row.expenseCount),
+      spentPaisa: asMoney(row.spent),
     });
   }
   return { rows, total, page };
@@ -508,6 +577,7 @@ export async function getExpense(id: string) {
     })
     .from(expenses)
     .innerJoin(heads, eq(expenses.headId, heads.id))
+    .leftJoin(subheads, eq(expenses.subheadId, subheads.id))
     .innerJoin(donors, eq(expenses.donorId, donors.id))
     .innerJoin(donorTypes, eq(donors.donorTypeId, donorTypes.id))
     .where(eq(expenses.id, id))

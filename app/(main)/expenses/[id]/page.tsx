@@ -5,14 +5,14 @@ import { Card, CardContent } from "@/components/ui/card";
 import { updateExpense } from "@/lib/actions";
 import { isUuid } from "@/lib/filters";
 import { paisaToInput } from "@/lib/money";
-import { getExpense, listHeadChoices } from "@/lib/queries";
+import { getExpense, listHeadChoices, listSubheadChoices } from "@/lib/queries";
 
 export const metadata = { title: "Edit expense" };
 
 export default async function EditExpensePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   if (!isUuid(id)) notFound();
-  const [expense, heads] = await Promise.all([getExpense(id), listHeadChoices()]);
+  const [expense, heads, subheads] = await Promise.all([getExpense(id), listHeadChoices(), listSubheadChoices()]);
   if (!expense) notFound();
   const action = updateExpense.bind(null, expense.id);
 
@@ -28,9 +28,11 @@ export default async function EditExpensePage({ params }: { params: Promise<{ id
           <ExpenseForm
             action={action}
             heads={heads.map((head) => ({ id: head.id, name: head.name }))}
+            subheads={subheads.map((subhead) => ({ id: subhead.id, name: subhead.name }))}
             submitLabel="Save changes"
             initial={{
               headId: expense.headId,
+              subheadId: expense.subheadId ?? "",
               donorId: expense.donorId,
               donorName: expense.donorName,
               amount: paisaToInput(expense.amountPaisa),

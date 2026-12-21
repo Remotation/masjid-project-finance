@@ -5,7 +5,7 @@ import { formatDisplayDate, todayInKarachi } from "@/lib/dates";
 import { describePeriod, formatGeneratedAt, paisaExport, parseReportFilters } from "@/lib/report-model";
 import { filterLabel, isReportKind, reportSheets, reportTitles } from "@/lib/report-export";
 import { donorWiseReport, headWiseReport, iterateReportLines } from "@/lib/reports";
-import { listDonorTypes, listHeadChoices, lookupChoice } from "@/lib/queries";
+import { listDonorTypes, listHeadChoices, listSubheadChoices, lookupChoice } from "@/lib/queries";
 import { csvRowStream, workbookSheets } from "@/lib/sheets";
 
 export const runtime = "nodejs";
@@ -23,9 +23,10 @@ export async function GET(request: Request, context: { params: Promise<{ kind: s
   const params = Object.fromEntries(url.searchParams.entries());
   const today = todayInKarachi();
   const filters = parseReportFilters(params, today);
-  const [report, heads, donorName, types] = await Promise.all([
+  const [report, heads, subheads, donorName, types] = await Promise.all([
     kind === "heads" ? headWiseReport(filters, { summaryOnly: true }) : donorWiseReport(filters, { summaryOnly: true }),
     listHeadChoices(),
+    listSubheadChoices(),
     filters.donorId ? lookupChoice("donors", filters.donorId) : Promise.resolve(undefined),
     kind === "donors" ? listDonorTypes() : Promise.resolve([]),
   ]);
@@ -38,6 +39,7 @@ export async function GET(request: Request, context: { params: Promise<{ kind: s
       filters,
       {
         head: heads.find((head) => head.id === filters.headId)?.name,
+        subhead: subheads.find((subhead) => subhead.id === filters.subheadId)?.name,
         donor: donorName,
         type: types.find((type) => type.id === filters.donorTypeId)?.name,
       },
@@ -50,7 +52,9 @@ export async function GET(request: Request, context: { params: Promise<{ kind: s
   const filename = `qutbi-${kind}-report-${today}.${format}`;
 
   if (format === "xlsx") {
-    const body = await workbookSheets([sheets[0]]);
+    const detailRows: (string | number | null)[][] = [];
+    for await (const batch of lineBatches(kind, filters)) detailRows.push(...batch);
+    const body = await workbookSheets([sheets[0], { ...sheets[1], rows: detailRows }]);
     return new NextResponse(new Uint8Array(body), {
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -77,6 +81,7 @@ async function* lineBatches(kind: "heads" | "donors", filters: Parameters<typeof
       kind === "heads"
         ? [
             line.headName,
+            line.subheadName ?? "",
             formatDisplayDate(line.date),
             line.donorName,
             line.donorTypeName,
@@ -90,6 +95,7 @@ async function* lineBatches(kind: "heads" | "donors", filters: Parameters<typeof
             line.donorTypeName,
             formatDisplayDate(line.date),
             line.headName,
+            line.subheadName ?? "",
             line.description,
             line.vendor ?? "",
             paisaExport(line.amountPaisa),

@@ -1,5 +1,6 @@
 export type ExpenseFilters = {
   headId?: string;
+  subheadId?: string;
   donorId?: string;
   cleared?: "cleared" | "uncleared";
   from?: string;
@@ -23,12 +24,14 @@ export function parseExpenseFilters(
 ): ExpenseFilters {
   const filters: ExpenseFilters = {};
   const headId = one(searchParams.head);
+  const subheadId = one(searchParams.subhead);
   const donorId = one(searchParams.donor);
   const cleared = one(searchParams.cleared);
   const from = one(searchParams.from);
   const to = one(searchParams.to);
 
   if (isUuid(headId)) filters.headId = headId;
+  if (isUuid(subheadId)) filters.subheadId = subheadId;
   if (isUuid(donorId)) filters.donorId = donorId;
   if (cleared === "cleared" || cleared === "uncleared") filters.cleared = cleared;
   if (/^\d{4}-\d{2}-\d{2}$/.test(from)) filters.from = from;
@@ -39,6 +42,7 @@ export function parseExpenseFilters(
 export function filtersToQuery(filters: ExpenseFilters): string {
   const params = new URLSearchParams();
   if (filters.headId) params.set("head", filters.headId);
+  if (filters.subheadId) params.set("subhead", filters.subheadId);
   if (filters.donorId) params.set("donor", filters.donorId);
   if (filters.cleared) params.set("cleared", filters.cleared);
   if (filters.from) params.set("from", filters.from);

@@ -1,9 +1,9 @@
 import bcrypt from "bcryptjs";
 import { eq, sql } from "drizzle-orm";
-import { SEEDED_HEADS } from "../lib/constants";
+import { SEEDED_HEADS, SEEDED_SUBHEADS } from "../lib/constants";
 import { databaseUrl, loadEnvFile } from "../lib/database-url";
 import { db } from "../lib/db";
-import { donorTypes, heads, users } from "../lib/db/schema";
+import { donorTypes, heads, subheads, users } from "../lib/db/schema";
 import { PAISA_PER_RUPEE } from "../lib/money";
 import { normalizeUsername, usernameError } from "../lib/usernames";
 
@@ -106,6 +106,20 @@ async function main() {
 
   const [{ count }] = await db.select({ count: sql<string>`count(*)::text` }).from(heads);
   console.log(`Heads in the ledger: ${count}.`);
+
+  const existingSubheads = await db.select({ name: subheads.name }).from(subheads);
+  const knownSubheads = new Set(existingSubheads.map((row) => row.name.trim().toLowerCase()));
+  for (const name of SEEDED_SUBHEADS) {
+    if (knownSubheads.has(name.toLowerCase())) {
+      console.log(`Subhead "${name}" already exists. Name was left unchanged.`);
+      continue;
+    }
+    await db.insert(subheads).values({ name }).onConflictDoNothing();
+    console.log(`Seeded subhead "${name}".`);
+  }
+
+  const [{ count: subheadCount }] = await db.select({ count: sql<string>`count(*)::text` }).from(subheads);
+  console.log(`Subheads in the ledger: ${subheadCount}.`);
 }
 
 main()

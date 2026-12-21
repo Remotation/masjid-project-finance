@@ -4,7 +4,7 @@ import { describePeriod, formatGeneratedAt, parseReportFilters } from "@/lib/rep
 import { filterLabel } from "@/lib/report-export";
 import { parsePage } from "@/lib/paging";
 import { donorWiseReport } from "@/lib/reports";
-import { listDonorTypes, listHeadChoices, lookupChoice } from "@/lib/queries";
+import { listDonorTypes, listHeadChoices, listSubheadChoices, lookupChoice } from "@/lib/queries";
 
 export const metadata = { title: "Expense report, donor-wise" };
 
@@ -19,13 +19,15 @@ export default async function DonorReportPage({
   const today = todayInKarachi();
   const params = await searchParams;
   const filters = parseReportFilters(params, today);
-  const [report, heads, donorName, types] = await Promise.all([
+  const [report, heads, subheads, donorName, types] = await Promise.all([
     donorWiseReport(filters, { groupPage: parsePage(params.gpage), linePage: parsePage(params.lpage) }),
     listHeadChoices(),
+    listSubheadChoices(),
     filters.donorId ? lookupChoice("donors", filters.donorId) : Promise.resolve(undefined),
     listDonorTypes(),
   ]);
   const headName = heads.find((head) => head.id === filters.headId)?.name;
+  const subheadName = subheads.find((subhead) => subhead.id === filters.subheadId)?.name;
   const typeName = types.find((type) => type.id === filters.donorTypeId)?.name;
 
   return (
@@ -36,12 +38,17 @@ export default async function DonorReportPage({
       filters={filters}
       today={today}
       periodLabel={describePeriod(filters.from, filters.to)}
-      filterLabel={filterLabel(filters, { head: headName, donor: donorName, type: typeName }, { includeCategory: true })}
+      filterLabel={filterLabel(
+        filters,
+        { head: headName, subhead: subheadName, donor: donorName, type: typeName },
+        { includeCategory: true }
+      )}
       generatedAt={formatGeneratedAt()}
       report={report}
       assignedLabel="Pledged"
       activityLabel="Donated"
       heads={heads}
+      subheads={subheads}
       donorName={donorName}
       types={types}
     />

@@ -1,7 +1,7 @@
 import { and, asc, eq, gte, lte, sql, type SQL } from "drizzle-orm";
 import { asMoney } from "@/lib/finance";
 import { db } from "@/lib/db";
-import { donorTypes, donors, expenses, heads } from "@/lib/db/schema";
+import { donorTypes, donors, expenses, heads, subheads } from "@/lib/db/schema";
 import {
   addReportTotals,
   groupTotals,
@@ -45,6 +45,7 @@ function activityPredicates(filters: ReportFilters, side: "head" | "donor"): SQL
   if (filters.status === "uncleared") predicates.push(eq(expenses.cleared, false));
   if (side === "head" && filters.donorId) predicates.push(eq(expenses.donorId, filters.donorId));
   if (side === "donor" && filters.headId) predicates.push(eq(expenses.headId, filters.headId));
+  if (filters.subheadId) predicates.push(eq(expenses.subheadId, filters.subheadId));
   return predicates;
 }
 
@@ -57,6 +58,8 @@ const lineSelection = {
   vendor: expenses.vendor,
   headId: expenses.headId,
   headName: heads.name,
+  subheadId: expenses.subheadId,
+  subheadName: subheads.name,
   donorId: expenses.donorId,
   donorName: donors.name,
   donorTypeName: donorTypes.name,
@@ -83,6 +86,7 @@ async function loadLines(where: SQL | undefined, side: "head" | "donor", limit?:
     .select(lineSelection)
     .from(expenses)
     .innerJoin(heads, eq(expenses.headId, heads.id))
+    .leftJoin(subheads, eq(expenses.subheadId, subheads.id))
     .innerJoin(donors, eq(expenses.donorId, donors.id))
     .innerJoin(donorTypes, eq(donors.donorTypeId, donorTypes.id))
     .where(where)

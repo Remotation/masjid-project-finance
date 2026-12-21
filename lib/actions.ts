@@ -3,13 +3,13 @@
 import { and, eq, ne, sql } from "drizzle-orm";
 import { AuthError } from "next-auth";
 import { revalidatePath } from "next/cache";
-import { refreshDonors, refreshHeads } from "@/lib/cache-tags";
+import { refreshDonors, refreshHeads, refreshSubheads } from "@/lib/cache-tags";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireFreshAdmin, requireFreshUser, signIn } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { isUniqueViolation } from "@/lib/db/errors";
-import { donorTypes, donors, expenses, heads } from "@/lib/db/schema";
+import { donorTypes, donors, expenses, heads, subheads } from "@/lib/db/schema";
 import { isUuid } from "@/lib/filters";
 import { isIsoDate } from "@/lib/dates";
 import { parseRupeesToPaisa } from "@/lib/money";
@@ -33,7 +33,12 @@ function redirectTo(path: string, saved: string): never {
 function safeReturn(value: FormDataEntryValue | null, fallback: string): string {
   if (typeof value !== "string") return fallback;
   if (!value.startsWith("/") || value.startsWith("//") || value.includes("\\")) return fallback;
-  if (value.startsWith("/expenses") || value.startsWith("/heads") || value.startsWith("/donors")) {
+  if (
+    value.startsWith("/expenses") ||
+    value.startsWith("/heads") ||
+    value.startsWith("/donors") ||
+    value.startsWith("/subheads")
+  ) {
     return value;
   }
   return fallback;
@@ -142,6 +147,94 @@ export async function deleteHead(formData: FormData) {
   revalidatePath("/heads");
   refreshHeads();
   redirectTo("/heads", "deleted");
+}
+
+const subheadSchema = z.object({
+  name: z.string().trim().min(1, "Enter a subhead name.").max(120, "Name is too long."),
+});
+
+async function subheadNameTaken(name: string, exceptId?: string) {
+  const rows = await db
+    .select({ id: subheads.id })
+    .from(subheads)
+    .where(
+      exceptId
+        ? and(sql`lower(btrim(${subheads.name})) = ${name.trim().toLowerCase()}`, ne(subheads.id, exceptId))
+        : sql`lower(btrim(${subheads.name})) = ${name.trim().toLowerCase()}`
+    )
+    .limit(1);
+  return rows.length > 0;
+}
+
+function refreshSubheadViews() {
+  revalidatePath("/");
+  revalidatePath("/subheads");
+  revalidatePath("/expenses");
+  revalidatePath("/reports");
+  revalidatePath("/reports/heads");
+  revalidatePath("/reports/donors");
+  refreshSubheads();
+}
+
+export async function createSubhead(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireFreshAdmin();
+  const parsed = subheadSchema.safeParse({ name: text(formData, "name") });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form." };
+  if (await subheadNameTaken(parsed.data.name)) {
+    return { error: "A subhead with that name already exists." };
+  }
+  try {
+    await db.insert(subheads).values({ name: parsed.data.name });
+  } catch (error) {
+    if (isUniqueViolation(error)) return { error: "A subhead with that name already exists." };
+    throw error;
+  }
+  refreshSubheadViews();
+  redirectTo("/subheads", "subhead");
+}
+
+export async function updateSubhead(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await requireFreshAdmin();
+  const id = text(formData, "id");
+  if (!isUuid(id)) return { error: "That subhead was not found." };
+  const parsed = subheadSchema.safeParse({ name: text(formData, "name") });
+  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Check the form." };
+  if (await subheadNameTaken(parsed.data.name, id)) {
+    return { error: "A subhead with that name already exists." };
+  }
+  let updated;
+  try {
+    updated = await db
+      .update(subheads)
+      .set({ name: parsed.data.name, updatedAt: new Date() })
+      .where(eq(subheads.id, id))
+      .returning({ id: subheads.id });
+  } catch (error) {
+    if (isUniqueViolation(error)) return { error: "A subhead with that name already exists." };
+    throw error;
+  }
+  if (updated.length === 0) return { error: "That subhead was not found." };
+  refreshSubheadViews();
+  redirectTo("/subheads", "subhead");
+}
+
+export async function deleteSubhead(formData: FormData) {
+  await requireFreshAdmin();
+  const id = text(formData, "id");
+  if (!isUuid(id)) redirect("/subheads?error=" + encodeURIComponent("That subhead was not found."));
+  const [countRow] = await db
+    .select({ count: sql<string>`count(*)::text` })
+    .from(expenses)
+    .where(eq(expenses.subheadId, id));
+  if (Number(countRow?.count ?? 0) > 0) {
+    redirect(
+      "/subheads?error=" +
+        encodeURIComponent("This subhead is used on expenses. Move or delete those expenses before removing the subhead.")
+    );
+  }
+  await db.delete(subheads).where(eq(subheads.id, id));
+  refreshSubheadViews();
+  redirectTo("/subheads", "deleted");
 }
 
 const donorSchema = z.object({
@@ -280,6 +373,7 @@ const expenseText = z.object({
 
 async function readExpenseFields(formData: FormData) {
   const headId = text(formData, "headId");
+  const subheadId = text(formData, "subheadId");
   const donorId = text(formData, "donorId");
   const expenseDate = text(formData, "expenseDate");
   const copy = expenseText.safeParse({
@@ -287,6 +381,7 @@ async function readExpenseFields(formData: FormData) {
     vendor: text(formData, "vendor"),
   });
   if (!isUuid(headId)) return { ok: false as const, error: "Choose a head." };
+  if (subheadId && !isUuid(subheadId)) return { ok: false as const, error: "Choose a subhead, or leave it blank." };
   if (!isUuid(donorId)) return { ok: false as const, error: "Choose a donor." };
   if (!isIsoDate(expenseDate)) return { ok: false as const, error: "Choose a valid date." };
   if (!copy.success) {
@@ -299,12 +394,17 @@ async function readExpenseFields(formData: FormData) {
   const [donor] = await db.select({ id: donors.id }).from(donors).where(eq(donors.id, donorId)).limit(1);
   if (!head) return { ok: false as const, error: "That head no longer exists." };
   if (!donor) return { ok: false as const, error: "That donor no longer exists." };
+  if (subheadId) {
+    const [subhead] = await db.select({ id: subheads.id }).from(subheads).where(eq(subheads.id, subheadId)).limit(1);
+    if (!subhead) return { ok: false as const, error: "That subhead no longer exists." };
+  }
 
   const file = formData.get("invoice");
   return {
     ok: true as const,
     value: {
       headId,
+      subheadId: subheadId || null,
       donorId,
       expenseDate,
       description: copy.data.description,
@@ -339,6 +439,7 @@ export async function createExpense(_prev: ActionState, formData: FormData): Pro
     if (parsed.value.file) stored = await saveInvoice(parsed.value.file);
     await db.insert(expenses).values({
       headId: parsed.value.headId,
+      subheadId: parsed.value.subheadId,
       donorId: parsed.value.donorId,
       amountPaisa: parsed.value.amountPaisa,
       expenseDate: parsed.value.expenseDate,
@@ -364,6 +465,7 @@ export async function createExpense(_prev: ActionState, formData: FormData): Pro
   revalidatePath("/expenses");
   revalidatePath("/heads");
   revalidatePath("/donors");
+  revalidatePath("/subheads");
   redirectTo("/expenses", "expense");
 }
 
@@ -387,6 +489,7 @@ export async function updateExpense(
       .update(expenses)
       .set({
         headId: parsed.value.headId,
+        subheadId: parsed.value.subheadId,
         donorId: parsed.value.donorId,
         amountPaisa: parsed.value.amountPaisa,
         expenseDate: parsed.value.expenseDate,
@@ -414,6 +517,7 @@ export async function updateExpense(
   revalidatePath(`/expenses/${id}`);
   revalidatePath("/heads");
   revalidatePath("/donors");
+  revalidatePath("/subheads");
   redirectTo("/expenses", "expense");
 }
 
@@ -435,6 +539,7 @@ export async function toggleCleared(formData: FormData) {
   revalidatePath("/expenses");
   revalidatePath("/heads");
   revalidatePath("/donors");
+  revalidatePath("/subheads");
   redirectTo(safeReturn(formData.get("returnTo"), "/expenses"), "cleared");
 }
 
@@ -454,5 +559,6 @@ export async function deleteExpense(formData: FormData) {
   revalidatePath("/expenses");
   revalidatePath("/heads");
   revalidatePath("/donors");
+  revalidatePath("/subheads");
   redirectTo("/expenses", "deleted");
 }

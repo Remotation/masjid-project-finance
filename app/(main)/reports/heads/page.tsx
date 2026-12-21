@@ -4,7 +4,7 @@ import { describePeriod, formatGeneratedAt, parseReportFilters } from "@/lib/rep
 import { filterLabel } from "@/lib/report-export";
 import { parsePage } from "@/lib/paging";
 import { headWiseReport } from "@/lib/reports";
-import { listHeadChoices, lookupChoice } from "@/lib/queries";
+import { listHeadChoices, listSubheadChoices, lookupChoice } from "@/lib/queries";
 
 export const metadata = { title: "Expense report, head-wise" };
 
@@ -19,12 +19,14 @@ export default async function HeadReportPage({
   const today = todayInKarachi();
   const params = await searchParams;
   const filters = parseReportFilters(params, today);
-  const [report, heads, donorName] = await Promise.all([
+  const [report, heads, subheads, donorName] = await Promise.all([
     headWiseReport(filters, { groupPage: parsePage(params.gpage), linePage: parsePage(params.lpage) }),
     listHeadChoices(),
+    listSubheadChoices(),
     filters.donorId ? lookupChoice("donors", filters.donorId) : Promise.resolve(undefined),
   ]);
   const headName = heads.find((head) => head.id === filters.headId)?.name;
+  const subheadName = subheads.find((subhead) => subhead.id === filters.subheadId)?.name;
 
   return (
     <ReportScreen
@@ -34,11 +36,12 @@ export default async function HeadReportPage({
       filters={filters}
       today={today}
       periodLabel={describePeriod(filters.from, filters.to)}
-      filterLabel={filterLabel(filters, { head: headName, donor: donorName })}
+      filterLabel={filterLabel(filters, { head: headName, subhead: subheadName, donor: donorName })}
       generatedAt={formatGeneratedAt()}
       report={report}
       assignedLabel="Budget"
       heads={heads}
+      subheads={subheads}
       donorName={donorName}
       types={[]}
     />

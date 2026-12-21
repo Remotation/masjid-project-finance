@@ -30,10 +30,14 @@ describe("report periods", () => {
   });
 
   it("applies a preset when the link has no dates, and ignores a bad id", () => {
-    const filters = parseReportFilters({ preset: "this-year", head: "not-a-uuid", status: "cleared" }, TODAY);
+    const filters = parseReportFilters(
+      { preset: "this-year", head: "not-a-uuid", subhead: "not-a-uuid", status: "cleared" },
+      TODAY
+    );
     assert.equal(filters.from, "2026-01-01");
     assert.equal(filters.to, "2026-12-31");
     assert.equal(filters.headId, undefined);
+    assert.equal(filters.subheadId, undefined);
     assert.equal(filters.status, "cleared");
     assert.equal(matchingPreset(filters.from, filters.to, TODAY), "this-year");
   });
@@ -112,9 +116,11 @@ describe("report totals", () => {
     assert.equal(summary.rows.at(-1)?.[0], "Grand total");
     const subtotal = detail.rows.at(-1);
     assert.equal(subtotal?.[0], "Subtotal");
-    assert.equal(subtotal?.[6], 250);
-    assert.equal(detail.rows.filter((row) => row[7] === "Cleared").length, 1);
-    assert.equal(detail.rows.filter((row) => row[7] === "Not cleared").length, 1);
+    assert.equal(detail.headers[1], "Subhead");
+    assert.equal(detail.rows[0]?.[1], "Cement");
+    assert.equal(subtotal?.[7], 250);
+    assert.equal(detail.rows.filter((row) => row[8] === "Cleared").length, 1);
+    assert.equal(detail.rows.filter((row) => row[8] === "Not cleared").length, 1);
   });
 });
 
@@ -128,6 +134,8 @@ function line(id: string, amountPaisa: number, cleared: boolean): ReportGroup["l
     vendor: null,
     headId: "h1",
     headName: "Masjid",
+    subheadId: "s1",
+    subheadName: "Cement",
     donorId: "d1",
     donorName: "Fatima Trust",
     donorTypeName: "Asmaullah donor",

@@ -1,5 +1,6 @@
 const SAVED: Record<string, string> = {
   head: "Head saved. Budgets on the overview use this amount.",
+  subhead: "Subhead saved. Expenses and reports use this name.",
   donor: "Donor saved. Pledged, donated, and remaining are up to date.",
   expense: "Expense saved. It is counted against the head budget and the donor pledge.",
   cleared: "Invoice status updated.",
